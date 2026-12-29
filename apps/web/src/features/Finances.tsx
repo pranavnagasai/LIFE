@@ -56,18 +56,16 @@ export default function Finances({ active, tab }: { active: boolean; tab: Tab })
       setBusy(false)
     }
   }, [])
-  // Opening this screen updates anything older than five minutes: no button needed.
+  // Saved figures show at once; the brokers limit how often they are asked, so only Sync asks them again.
+  // The exceptions: a device with nothing saved yet, and coming back from the Kite login.
   useEffect(() => {
     if (!active) return
     const back = new URLSearchParams(location.search).get('kite')
     if (back) {
       history.replaceState(null, '', location.pathname)
       showToast({ text: back === 'connected' ? 'Kite connected' : 'Kite login did not finish. Try again.' })
-    }
-    void cachedPortfolio().then(p => { if (back || !p || Date.now() - Date.parse(p.fetched_at) > 5 * 60_000) void refresh() })
-    const wake = () => { if (document.visibilityState === 'visible') void refresh() }
-    document.addEventListener('visibilitychange', wake)
-    return () => document.removeEventListener('visibilitychange', wake)
+      void refresh()
+    } else void cachedPortfolio().then(p => { if (!p) void refresh() })
   }, [active, refresh])
 
   useAddAction(active, 'Add holding', () => setEdit('new'))
@@ -94,6 +92,8 @@ export default function Finances({ active, tab }: { active: boolean; tab: Tab })
   // Binance also holds stock tokens, so it belongs on the Stocks tab when it has some.
   const sources = tab === 'all' ? feeds : feeds.filter(([s, f]) => (s === 'binance') === (tab === 'crypto') || f?.holdings?.some(h => h.asset_class === tab))
   const names = new Set(rows.filter(r => r.from !== 'typed').map(r => r.name.toLowerCase()))
+  // The oldest of what is on screen, so the time never claims more than it should.
+  const asOf = feeds.flatMap(([, f]) => (f?.holdings && f.as_of ? [f.as_of] : [])).sort()[0]
   const day = dayChange(shown.map(dayOf))
   const whole = shown.reduce((n, r) => n + r.value, 0)
   const typed = shown.filter(r => r.from === 'typed')
@@ -104,12 +104,13 @@ export default function Finances({ active, tab }: { active: boolean; tab: Tab })
       <Card className="p-4">
         <div className="flex items-start justify-between gap-2">
           <p className="text-xs text-dim">{tab === 'all' ? 'Net worth (investments)' : GROUPS.find(g => g[0] === tab)![1]}</p>
-          <Button kind="ghost" className="-mr-3 -mt-3 flex items-center gap-1.5" disabled={busy} onClick={() => void refresh()}><RefreshIcon />{busy ? 'Updating…' : 'Update'}</Button>
+          <Button kind="ghost" className="-mr-3 -mt-3 flex items-center gap-1.5" disabled={busy} onClick={() => void refresh()}><RefreshIcon />{busy ? 'Syncing…' : 'Sync'}</Button>
         </div>
         <p className="num text-4xl font-bold">{inrWhole(tab === 'all' ? now : sum(tab))}</p>
         {day.known > 0 && (
           <p className="num text-sm font-semibold">{moved(day.change, day.before)} <span className="font-normal text-dim">last 24h{day.missing > 0 && ` · ${day.missing} without a figure`}</span></p>
         )}
+        {asOf && <p className="text-xs text-dim">As of {at(asOf)}</p>}
         {tab === 'all' && (
           <ul className="mt-3 flex flex-wrap gap-2 text-xs">
             {GROUPS.map(([k, label]) => <li key={k} className="rounded-full bg-soft px-3 py-1.5">{label} <b className="num">{inrWhole(sum(k))}</b></li>)}
@@ -183,7 +184,7 @@ function AppCard({ source, feed, rows, whole, share, byType }: { source?: Source
   const login = () => void kiteLogin().catch(e => setError(e instanceof Error ? e.message : 'Could not start the login.'))
   const s = appStats(rows.map(r => ({ ...r, ...dayOf(r) })))
   const read = !source || Boolean(feed?.holdings)
-  const status = !source ? 'Entered by hand' : !feed ? 'Checking…'
+  const status = !source ? 'Entered by hand' : !feed ? 'Not synced yet.'
     : feed.status === 'ok' ? `Updated ${at(feed.as_of!)}`
     : feed.status === 'not_configured' ? (feed.message ?? 'Not connected.')
     : feed.status === 'login_required' ? `Zerodha asks you to log in once a day.${feed.as_of ? ` Showing ${at(feed.as_of)}.` : ''}`

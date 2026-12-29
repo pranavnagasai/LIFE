@@ -131,7 +131,7 @@ export default function Money({ active, tab, setTab }: { active: boolean; tab: T
             : t.user_note || (t.awaiting_statement ? 'Waiting for your statement' : t.flow === 'refund' ? 'Refund · not counted as earnings' : t.direction === 'debit' ? 'Why? Tap to add a reason' : 'What for? Tap to add')
           return (
             <li key={t.id} className="row">
-              {head && <h3 className="num border-y border-line bg-solid px-4 py-1.5 text-xs text-dim">{t.tx_date === today ? 'Today' : t.tx_date === addDays(today, -1) ? 'Yesterday' : fmtFull(t.tx_date)}</h3>}
+              {head && <h3 className="num border-y border-line bg-soft px-4 py-1.5 text-xs text-dim">{t.tx_date === today ? 'Today' : t.tx_date === addDays(today, -1) ? 'Yesterday' : fmtFull(t.tx_date)}</h3>}
               {t.deleted_at ? (
                 <div className={cx('flex min-h-14 items-center gap-2 px-4 py-1 text-dim', !head && 'border-t border-line')}>
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm line-through">{t.merchant ?? t.raw_narration}</span><span className="block text-xs">Deleted · not counted</span></span>
@@ -183,10 +183,10 @@ export default function Money({ active, tab, setTab }: { active: boolean; tab: T
             {v.left !== null && <span><i className="mr-1 inline-block size-2 rounded-full bg-soft ring-1 ring-dim/40" />{v.budget ? 'Budget' : 'Income'} <b className="num text-ink">{inr(v.total)}</b></span>}
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-2 md:flex">
-          <Button kind="primary" className="md:hidden" onClick={() => setAdd({ kind: 'expense' })}>+ Expense</Button>
-          <Button className="border-dashed" onClick={() => setSheet('import')}>Upload statement</Button>
-          {span === 'month' && <Button kind="ghost" className="col-span-2 md:ml-auto" onClick={() => setSheet('budget')}>{v.budget ? `Budget ${inrWhole(v.budget)} · change` : 'Set a budget'}</Button>}
+        <div className="flex flex-wrap gap-2">
+          <Button kind="primary" className="flex-1 whitespace-nowrap md:hidden" onClick={() => setAdd({ kind: 'expense' })}>+ Expense</Button>
+          <Button className="flex-1 whitespace-nowrap border-dashed md:flex-none" onClick={() => setSheet('import')}>Upload statement</Button>
+          {span === 'month' && <Button kind="ghost" className="basis-full md:ml-auto md:basis-auto" onClick={() => setSheet('budget')}>{v.budget ? `Budget ${inrWhole(v.budget)} · change` : 'Set a budget'}</Button>}
         </div>
       </Card>
 
@@ -230,7 +230,7 @@ export default function Money({ active, tab, setTab }: { active: boolean; tab: T
             <QuickAdd today={today} onCheck={start => setAdd({ kind: 'expense', start })} />
             <div role="group" aria-label="Account" className="flex gap-1">
               {[['All', 'All'], ['SBI', 'SBI'], ['AXIS', 'Axis'], ['CASH', 'Typed']].map(([k, l]) => (
-                <button key={k} type="button" aria-pressed={bank === k} onClick={() => { setBank(k!); setCat(null) }} className={cx('min-h-11 flex-1 rounded-full border text-sm', bank === k ? 'border-ink bg-ink font-semibold text-inv' : 'border-line')}>{l}</button>
+                <button key={k} type="button" aria-pressed={bank === k} onClick={() => { setBank(k!); setCat(null) }} className={cx('min-h-11 flex-1 rounded-full border text-sm', bank === k ? 'pick border-transparent' : 'border-line')}>{l}</button>
               ))}
             </div>
             {v.groups.length > 0 && (
@@ -254,11 +254,11 @@ export default function Money({ active, tab, setTab }: { active: boolean; tab: T
           {!data.bills.some(b => b.kind === 'bill') && <p className="px-4 pb-3 text-sm text-dim">Add rent, electricity, subscriptions or EMIs with +. They tick themselves when your statement shows the payment.</p>}
           {([['Overdue', 'overdue'], ['Soon', 'soon'], ['Later', 'later'], ['Paid', 'paid']] as const).map(([label, state]) => {
             const list = v.bills.filter(d => d.state === state)
-            return list.length > 0 && <section key={state}><h3 className="num border-y border-line bg-solid px-4 py-1.5 text-xs text-dim">{label}</h3><ul>{list.map(d => <DueRow key={d.bill.id + d.date} d={d} today={today} onOpen={() => openDue(d)} />)}</ul></section>
+            return list.length > 0 && <section key={state}><h3 className="num border-y border-line bg-soft px-4 py-1.5 text-xs text-dim">{label}</h3><ul>{list.map(d => <DueRow key={d.bill.id + d.date} d={d} today={today} onOpen={() => openDue(d)} />)}</ul></section>
           })}
           {v.suggestions.length > 0 && (
             <section>
-              <h3 className="num border-y border-line bg-solid px-4 py-1.5 text-xs text-dim">Looks like a bill</h3>
+              <h3 className="num border-y border-line bg-soft px-4 py-1.5 text-xs text-dim">Looks like a bill</h3>
               <ul>{v.suggestions.map(s => (
                 <li key={s.name} className="flex min-h-14 items-center gap-2 border-t border-line px-4 first:border-t-0">
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm">{s.name}</span><span className="block text-xs text-dim">About monthly</span></span>
@@ -273,7 +273,7 @@ export default function Money({ active, tab, setTab }: { active: boolean; tab: T
         <Panel wide={tab === 'overview'} show={tab === 'income'} title="Income" amount={v.received + v.expected} note={<>received <b className="num text-ink">{inr(v.received)}</b>{v.expected > 0 && <> · expecting <b className="num text-ink">{inr(v.expected)}</b></>}</>} onAdd={() => setBillSheet({ draft: newBill('income', today) })} addLabel="Add expected income">
           {nextIncome && <div className="px-4 pb-3"><NextDue d={nextIncome} today={today} onOpen={() => openDue(nextIncome)} /></div>}
           {!data.bills.some(b => b.kind === 'income') && <p className="px-4 pb-3 text-sm text-dim">Add your salary or other expected money with +, to see what is left before it arrives.</p>}
-          {v.incomeDues.length > 0 && <section><h3 className="num border-y border-line bg-solid px-4 py-1.5 text-xs text-dim">Expected</h3><ul>{v.incomeDues.map(d => <DueRow key={d.bill.id + d.date} d={d} today={today} onOpen={() => openDue(d)} />)}</ul></section>}
+          {v.incomeDues.length > 0 && <section><h3 className="num border-y border-line bg-soft px-4 py-1.5 text-xs text-dim">Expected</h3><ul>{v.incomeDues.map(d => <DueRow key={d.bill.id + d.date} d={d} today={today} onOpen={() => openDue(d)} />)}</ul></section>}
           <div className="flex items-center justify-between border-t border-line px-4">
             <h3 className="text-xs text-dim">Received{v.refunds > 0 && ` · ${inr(v.refunds)} of refunds is not earnings`}</h3>
             <Button kind="ghost" className="-mr-3" onClick={() => setAdd({ kind: 'income' })}>+ Cash received</Button>

@@ -93,7 +93,7 @@ No trailing slash, and use the address you will really open. Preview addresses (
 
 - Sign in at the Vercel address with the account you made locally (same database), or create one. The first request may take about a minute.
 - Add something, wait for **Synced**, reload.
-- **Finances → Update**. Then upload one statement.
+- **Finances → Sync**. Then upload one statement.
 
 Afterwards, in Neon, consider creating a second branch for local development and putting its strings in your local `.env`, so experiments do not touch live data.
 
@@ -131,6 +131,14 @@ cd apps/web && NEXT_PUBLIC_API_URL=https://YOUR-SERVICE.onrender.com npm run and
 ```
 
 The address is baked into the app. If you leave it out, the app cannot reach the server. (The script downloads Node 24 for the Capacitor step by itself.)
+
+On Windows PowerShell:
+
+```powershell
+cd apps\web
+$env:NEXT_PUBLIC_API_URL="https://YOUR-SERVICE.onrender.com"
+npm run android:sync
+```
 
 ### Test APK (quickest)
 

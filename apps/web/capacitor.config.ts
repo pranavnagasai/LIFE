@@ -4,6 +4,6 @@ const config: CapacitorConfig = {
   appId: 'os.monolith.app',
   appName: 'LIFE',
   webDir: 'out',
-  backgroundColor: '#000000',
+  backgroundColor: '#121212',
 }
 export default config

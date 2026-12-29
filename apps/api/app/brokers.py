@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from math import prod
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -25,6 +26,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from . import keystore
 from .auth import User, require_session
 from .config import Settings, settings
+from .retention import ZONE
 
 BINANCE = "https://api.binance.com"
 KITE = "https://api.kite.trade"
@@ -43,6 +45,8 @@ UNSAFE = ("enableWithdrawals", "enableInternalTransfer", "permitsUniversalTransf
 router = APIRouter(prefix="/api/brokers")
 TRANSPORT: httpx.BaseTransport | None = None  # tests put a fake here
 _kite: dict[str, dict] = {}  # per account: its Kite login, in memory only
+# Binance limits by the server's address, not by key, so one pause covers everyone.
+_binance_wait = 0.0
 KEY_FORMAT = re.compile(r"[A-Za-z0-9_-]{8,128}")
 UNREADABLE = "Your saved keys can no longer be read. Enter them again."
 
@@ -94,10 +98,31 @@ def _client() -> httpx.Client:
     return httpx.Client(transport=TRANSPORT, timeout=15)
 
 
+def _waiting() -> BrokerError:
+    until = datetime.fromtimestamp(_binance_wait, ZoneInfo(ZONE)).strftime("%d %b, %H:%M")
+    return BrokerError(f"Binance has paused this server for sending too much. Try again after {until} (India time). "
+                       "Nothing is sent to Binance until then.", "rate_limit")
+
+
+def _hold_binance(r: httpx.Response) -> None:
+    """Binance says when to come back. Asking sooner makes the ban longer."""
+    global _binance_wait
+    now = time.time()
+    banned = re.search(r"banned until (\d{13})", r.text)
+    after = r.headers.get("retry-after", "")
+    until = int(banned[1]) / 1000 if banned else now + (int(after) if after.isdigit() else 120)
+    _binance_wait = min(max(until, now + 60), now + 3 * 86400)
+
+
 def _call(client: httpx.Client, who: str, method: str, url: str, **kw):
+    if who == "Binance" and time.time() < _binance_wait:
+        raise _waiting()
     # Errors are rebuilt from scratch: the original would carry the signed URL.
     try:
         r = client.request(method, url, **kw)
+        if who == "Binance" and r.status_code in (418, 429):
+            _hold_binance(r)
+            raise _waiting()
         body = r.json()
     except (httpx.HTTPError, ValueError):
         raise BrokerError(f"Cannot reach {who} right now.") from None
@@ -210,7 +235,9 @@ def binance(client: httpx.Client, k: Keys) -> dict:
         def optional(label, fetch):
             try:
                 return fetch()
-            except BrokerError:
+            except BrokerError as e:
+                if e.kind == "rate_limit":
+                    raise  # part of the money would be missing: keep the last complete figures instead
                 missed.append(label)
                 return None
 

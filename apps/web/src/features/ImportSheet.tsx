@@ -92,7 +92,7 @@ export default function ImportSheet({ onClose, onDone }: { onClose: () => void; 
             <div className="divide-y divide-line">{p.deleted.map(r => <Crossed key={r.id} r={r} name={r.merchant} back={back.has(r.id)} onFlip={() => setBack(flip(back, r.id))} />)}</div>
           </section>
         )}
-        <div className="sticky bottom-0 -mx-4 -mb-4 space-y-2 border-t border-line bg-card p-4">
+        <div className="sticky bottom-0 -mx-4 -mb-4 space-y-2 border-t border-line bg-solid p-4">
           {error && <p role="alert" className="text-sm">! {error}</p>}
           {leaving ? (
             <><p className="text-sm">Leave without adding? Your edits here will be lost.</p>

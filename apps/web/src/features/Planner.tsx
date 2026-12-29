@@ -47,7 +47,7 @@ export default function Planner({ active, tab }: { active: boolean; tab: 'list' 
     <Page title={title} right={tab === 'notes' ? undefined : rightSide}>
       {tab === 'calendar' && <div className="mb-3 md:ml-auto md:w-72"><Segmented value={view} onChange={setView} options={[['day', 'Day'], ['week', 'Week'], ['month', 'Month']]} /></div>}
       {tab !== 'notes' && (
-        <div className={cx('mb-3', tab === 'calendar' && 'max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:mb-0 max-md:rounded-2xl max-md:border max-md:border-line max-md:bg-page max-md:p-2')}>
+        <div className={cx('mb-3', tab === 'calendar' && 'max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:mb-0 max-md:rounded-2xl max-md:border max-md:border-line max-md:glass max-md:p-2')}>
           <QuickAdd onReview={draft => setSheet({ draft })} />
         </div>
       )}
@@ -159,7 +159,7 @@ function History({ today, onEdit }: { today: string; onEdit: (i: PlannerItem) =>
       {!shown.length && <p className="px-4 pb-3 text-sm text-dim">Nothing finished in the last {days} days.</p>}
       {[...groups].map(([d, rows]) => (
         <section key={d}>
-          <h3 className="num border-y border-line bg-solid px-4 py-1.5 text-xs text-dim">{d === today ? 'Today' : d === addDays(today, -1) ? 'Yesterday' : fmtFull(d)}</h3>
+          <h3 className="num border-y border-line bg-soft px-4 py-1.5 text-xs text-dim">{d === today ? 'Today' : d === addDays(today, -1) ? 'Yesterday' : fmtFull(d)}</h3>
           <ul className="divide-y divide-line">{rows.map(({ item, at }) => <ItemRow key={item.id} item={item} onEdit={onEdit} doneAt={`${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`} />)}</ul>
         </section>
       ))}
@@ -242,7 +242,7 @@ function Calendar({ view, day, now, setDay, openDay, onOpen, active }: CalProps)
 
   if (view === 'month') return (
     <div className="max-md:pb-20">
-      <div className="num grid grid-cols-7 pb-1 text-center text-[10px] uppercase text-dim">{week.map(d => <span key={d}>{fmtWeekday(d)}</span>)}</div>
+      <div className="num grid grid-cols-7 pb-1 text-center text-[12px] uppercase text-dim">{week.map(d => <span key={d}>{fmtWeekday(d)}</span>)}</div>
       <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-line">
         {range.map((d, i) => {
           const list = on(d), outside = d.slice(0, 7) !== day.slice(0, 7)
@@ -250,8 +250,8 @@ function Calendar({ view, day, now, setDay, openDay, onOpen, active }: CalProps)
             <div key={d} className={cx('relative min-h-16 min-w-0 border-line p-1 md:min-h-28', i % 7 > 0 && 'border-l', i > 6 && 'border-t', outside && 'opacity-40')}>
               {/* The whole square opens the day; items sit above it. */}
               <button type="button" aria-label={`${fmtFull(d)}, ${list.length} item${list.length === 1 ? '' : 's'}`} onClick={() => openDay(d)} className="absolute inset-0" />
-              <span className={cx('num pointer-events-none relative grid size-7 place-items-center rounded-md text-sm', d === now.date && 'bg-ink font-bold text-inv')}>{Number(d.slice(8))}</span>
-              <span className="pointer-events-none relative mt-1 flex flex-wrap gap-0.5 md:hidden">{list.slice(0, 4).map(x => <i key={x.id} className={cx('size-1.5 rounded-full', x.is_done ? 'bg-dim/50' : 'bg-ink')} />)}{list.length > 4 && <span className="num text-[9px] leading-none text-dim">+{list.length - 4}</span>}</span>
+              <span className={cx('num pointer-events-none relative grid size-7 place-items-center rounded-md text-sm', d === now.date && 'pick')}>{Number(d.slice(8))}</span>
+              <span className="pointer-events-none relative mt-1 flex flex-wrap gap-0.5 md:hidden">{list.slice(0, 4).map(x => <i key={x.id} className={cx('size-1.5 rounded-full', x.is_done ? 'bg-dim/50' : 'bg-ink')} />)}{list.length > 4 && <span className="num text-[11px] leading-none text-dim">+{list.length - 4}</span>}</span>
               <div className="relative hidden space-y-0.5 md:block">
                 {list.slice(0, 3).map(x => <button key={x.id} type="button" onClick={() => onOpen(x)} className={cx('block w-full truncate rounded border border-line bg-card px-1.5 py-0.5 text-left text-xs', x.is_done && 'text-dim line-through')}>{x.scheduled_time && <span className="num mr-1 text-dim">{x.scheduled_time}</span>}{x.title}</button>)}
                 {list.length > 3 && <span className="pointer-events-none block px-1.5 text-xs text-dim">+{list.length - 3} more</span>}
@@ -271,8 +271,8 @@ function Calendar({ view, day, now, setDay, openDay, onOpen, active }: CalProps)
         const lit = view === 'day' ? d === day : d === now.date
         return (
           <button key={d} type="button" aria-label={fmtFull(d)} aria-pressed={d === day} onClick={() => (view === 'day' ? setDay(d) : openDay(d))}
-            className={cx('num flex min-h-14 flex-1 flex-col items-center justify-center rounded-lg', lit ? 'bg-ink text-inv' : d === now.date && 'outline outline-1 -outline-offset-1 outline-dim')}>
-            <span className="text-[10px] uppercase opacity-70">{fmtWeekday(d)}</span>
+            className={cx('num flex min-h-14 flex-1 flex-col items-center justify-center rounded-lg', lit ? 'pick' : d === now.date && 'outline outline-1 -outline-offset-1 outline-dim')}>
+            <span className="text-[12px] uppercase opacity-70">{fmtWeekday(d)}</span>
             <span className="text-base font-bold">{Number(d.slice(8))}</span>
             <i className={cx('size-1 rounded-full', on(d).length ? 'bg-current' : 'bg-transparent')} />
           </button>
@@ -289,7 +289,7 @@ function Calendar({ view, day, now, setDay, openDay, onOpen, active }: CalProps)
         {week.map(d => (
           <Card key={d}>
             <button type="button" onClick={() => openDay(d)} className="flex min-h-11 w-full items-center justify-between px-4 text-sm font-semibold">
-              <span>{fmtFull(d)}{d === now.date && <span className="ml-2 rounded bg-ink px-1.5 py-0.5 text-xs text-inv">Today</span>}</span><span aria-hidden className="text-dim">›</span>
+              <span>{fmtFull(d)}{d === now.date && <span className="ml-2 rounded pick px-1.5 py-0.5 text-xs">Today</span>}</span><span aria-hidden className="text-dim">›</span>
             </button>
             {on(d).map(i => (
               <div key={i.id} className="flex items-center border-t border-line px-4">
@@ -317,7 +317,7 @@ function HourGrid({ days, on, now, onOpen, active }: { days: string[]; on: (d: s
   return (
     <>
       <div className="grid border-b border-line" style={cols}>
-        <span className="num pt-3 text-[10px] text-dim">anytime</span>
+        <span className="num pt-3 text-[12px] text-dim">anytime</span>
         {columns(d => (
           <div className="min-h-11 space-y-1 p-1">
             {on(d).filter(i => !i.scheduled_time).map(i => (
@@ -329,7 +329,7 @@ function HourGrid({ days, on, now, onOpen, active }: { days: string[]; on: (d: s
       <div ref={grid} className="h-[calc(100dvh-33rem-env(safe-area-inset-bottom)-env(safe-area-inset-top))] min-h-64 overflow-y-auto overscroll-contain md:h-[calc(100dvh-23rem)]">
         <div className="relative grid" style={{ ...cols, height: 24 * HOUR }}>
           <div className="relative">
-            {Array.from({ length: 23 }, (_, h) => <span key={h} className="num absolute -translate-y-1/2 text-[10px] text-dim" style={{ top: (h + 1) * HOUR }}>{(h + 1) % 12 || 12}{h + 1 < 12 ? 'am' : 'pm'}</span>)}
+            {Array.from({ length: 23 }, (_, h) => <span key={h} className="num absolute -translate-y-1/2 text-[12px] text-dim" style={{ top: (h + 1) * HOUR }}>{(h + 1) % 12 || 12}{h + 1 < 12 ? 'am' : 'pm'}</span>)}
           </div>
           {columns(d => (
             <div className="absolute inset-0" style={{ background: `repeating-linear-gradient(#0000 0 ${HOUR - 1}px, var(--color-line) ${HOUR - 1}px ${HOUR}px)` }}>

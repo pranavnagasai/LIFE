@@ -49,6 +49,35 @@ Second terminal, then open http://localhost:3000 and **sign in** (do not create 
 cd apps/web && npm run dev
 ```
 
+## On Windows
+
+PowerShell does not accept `&&` or `.venv/bin`, so use these, one line at a time, starting in the project folder.
+
+Set up:
+
+```powershell
+cd apps\api
+py -3.14 -m venv .venv
+.venv\Scripts\pip install -r requirements.lock.txt
+cd ..\web
+npm ci
+```
+
+Run, first window (in the project folder):
+
+```powershell
+cd apps\api
+.venv\Scripts\alembic upgrade head
+.venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Second window (in the project folder):
+
+```powershell
+cd apps\web
+npm run dev
+```
+
 ## Good to know
 
 - Keep `KEYS_SECRET` as it is. If it changes, saved broker keys have to be entered again.

@@ -45,7 +45,7 @@ export function AddSheet({ kind, today, start, onClose }: { kind: Kind; today: s
   const when = f.date === today ? 'today' : f.date === addDays(today, -1) ? 'yesterday' : fmtDay(f.date)
   // Says exactly what will be saved, including whatever was left to its default.
   const summary = amount && amount > 0 ? `${inr(amount)} · ${category} · ${when}` : out ? 'expense' : 'earning'
-  const chip = (on: boolean) => cx('min-h-11 rounded-full border px-4 text-sm', on ? 'border-ink bg-ink font-semibold text-inv' : 'border-line')
+  const chip = (on: boolean) => cx('min-h-11 rounded-full border px-4 text-sm', on ? 'pick border-transparent' : 'border-line')
   return (
     <Sheet title={out ? 'Add expense' : 'Add earning'} onClose={onClose}>
       <form className="space-y-4" onSubmit={async e => {

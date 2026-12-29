@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import time
 from urllib.parse import parse_qs, urlencode
 
 import httpx
@@ -25,11 +26,15 @@ class Fake:
         self.binance_rate_down = False
         self.margin: list[dict] = []
         self.wallets: list[dict] = []
+        self.banned: httpx.Response | None = None
+        self.banned_path = ""
         self.seen: list[httpx.Request] = []
 
     def __call__(self, r: httpx.Request) -> httpx.Response:
         self.seen.append(r)
         path, host = r.url.path, r.url.host
+        if self.banned is not None and "binance" in host and path.startswith(self.banned_path or "/"):
+            return self.banned
         if host == "www.binance.com":
             if self.binance_rate_down:
                 return httpx.Response(503, json={})
@@ -82,6 +87,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(brokers, "TRANSPORT", httpx.MockTransport(f))
     monkeypatch.setattr(brokers, "keys", lambda: brokers.Keys(_env_file=None, **{k: v for k, v in KEYS.items() if v is not None}))
     brokers._kite.clear()
+    monkeypatch.setattr(brokers, "_binance_wait", 0.0)
     return f
 
 
@@ -89,6 +95,22 @@ def fetch(api):
     r = api.post("/api/brokers/portfolio", json={})
     assert r.status_code == 200, r.text
     return r.json()
+
+
+@pytest.mark.parametrize("path", ["", "/sapi/v1/margin/account"])
+def test_a_binance_ban_is_waited_out(api, fake, path):
+    until = int((time.time() + 3600) * 1000)
+    fake.banned = httpx.Response(418, json={"code": -1003, "msg": f"Way too much request weight used; IP banned until {until}."})
+    fake.banned_path = path
+    b = fetch(api)["binance"]
+    # A ban part way through must not give a total with money missing.
+    assert b["status"] == "error" and "Try again after" in b["message"] and "holdings" not in b
+    sent = sum("binance" in r.url.host for r in fake.seen)
+    fake.banned = None
+    assert fetch(api)["binance"]["status"] == "error"
+    assert sum("binance" in r.url.host for r in fake.seen) == sent  # not one more request
+    brokers._binance_wait = time.time() - 1
+    assert fetch(api)["binance"]["status"] == "ok"
 
 
 def test_needs_sign_in(anon, fake):

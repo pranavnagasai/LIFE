@@ -45,6 +45,7 @@ cd apps/api && TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST/life_test .venv
 | What you see | Likely cause |
 |---|---|
 | "Cannot reach the server." | API not running; on Vercel, the `rewrites` entry is missing; on Android, built without `NEXT_PUBLIC_API_URL` |
+| Android: stuck on "One moment… (the server may be waking up)" and nothing reaches the server | A Capacitor plugin was returned from an `async` function, which never finishes. Keep `storage()` in `src/platform.ts` returning the module |
 | 403 "Origin not allowed." | The address in the browser is not listed exactly in `ALLOWED_ORIGINS` |
 | "Wrong invite code." | It is `APP_PASSCODE` on that server, not a password |
 | 429 "Too many attempts" | Sign-in limit, held in memory. Wait 15 minutes or restart the API |
@@ -64,6 +65,7 @@ cd apps/api && TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST/life_test .venv
 | Statement refused | The error code from `parser.py`: `needs_password`, `wrong_password`, `unsupported` (PDF), `no_table`, `unknown_bank`, `no_account`, `bad_row`, `balance_mismatch`, `too_large`, `unreadable` |
 | Kite: "Log in" again | Token expires each morning, and is lost when the API restarts |
 | "Start the Kite login from the app." | Callback opened twice, after 10 minutes, or after a restart |
+| "Binance has paused this server…" / "IP banned until" | Binance limits each server address. Wait for the time shown. Free Render services share addresses with strangers, so it can happen without heavy use; a service in another region gets different ones. The pause is held in memory |
 | Binance `unsafe_key` | The key can trade or move money; make a read-only one |
 | Binance total differs from the Binance app | Read the rate line and warnings on its card ("Not included, money in: …") |
 | Pie slices invisible | The colour variables must be in `@theme static` |

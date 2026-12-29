@@ -91,13 +91,13 @@ function Main() {
 
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-line bg-page pt-[env(safe-area-inset-top)]">
+      <header className="glass sticky top-0 z-10 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-3 px-4 md:grid-cols-[1fr_auto_1fr] md:px-6">
           <span className="text-base font-bold tracking-tight">LIFE</span>
-          <nav aria-label="Sections" className="hidden rounded-full border border-line p-1 md:flex">
+          <nav aria-label="Sections" className="hidden rounded-full p-1 md:flex">
             {SECTIONS.map(s => (
               <a key={s.id} href={s.path} aria-current={s.id === current ? 'page' : undefined} onClick={e => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); go(s) } }}
-                className={cx('flex min-h-10 items-center gap-2 rounded-full px-5 text-sm', s.id === current ? 'bg-ink font-semibold text-inv' : 'text-dim hover:text-ink')}><s.Icon />{s.label}</a>
+                className={cx('flex min-h-10 items-center gap-2 rounded-full px-5 text-sm', s.id === current ? 'pick' : 'text-dim hover:text-ink')}><s.Icon />{s.label}</a>
             ))}
           </nav>
           <div className="flex items-center justify-end gap-1">
@@ -129,7 +129,7 @@ function Main() {
         <nav aria-label="Sections" className="glass pointer-events-auto flex gap-1 rounded-full border border-line p-1.5">
           {SECTIONS.map(s => (
             <button key={s.id} type="button" aria-label={s.label} aria-current={s.id === current ? 'page' : undefined} onClick={() => go(s)}
-              className={cx('flex h-12 min-w-14 items-center justify-center gap-2 rounded-full px-4 text-sm', s.id === current ? 'bg-ink font-semibold text-inv' : 'text-dim')}>
+              className={cx('flex h-12 min-w-14 items-center justify-center gap-2 rounded-full px-4 text-sm', s.id === current ? 'pick' : 'text-dim')}>
               <s.Icon />{s.id === current && s.label}
             </button>
           ))}
@@ -145,7 +145,7 @@ function AddButton({ className }: { className: string }) {
   const add = useCurrentAdd()
   return (
     <button type="button" aria-label={add?.label ?? 'Add'} title={add?.label} disabled={!add} onClick={() => add?.run()}
-      className={cx('shrink-0 place-items-center rounded-full bg-ink text-inv active:opacity-60 disabled:opacity-40', className)}><PlusIcon className="size-5" /></button>
+      className={cx('shrink-0 place-items-center rounded-full glass border border-edge active:opacity-60 disabled:opacity-40', className)}><PlusIcon className="size-5" /></button>
   )
 }
 
@@ -155,7 +155,7 @@ function ThemeButton() {
     const next = !dark
     document.documentElement.dataset.theme = next ? 'dark' : 'light'
     localStorage.setItem('theme', next ? 'dark' : 'light')
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next ? '#000000' : '#ffffff')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next ? '#121212' : '#f2f2f2')
     setDark(next)
   }
   return <button type="button" aria-label={dark ? 'Use light theme' : 'Use dark theme'} onClick={flip} className="grid size-11 place-items-center rounded-full text-dim hover:text-ink">{dark ? <SunIcon /> : <MoonIcon />}</button>

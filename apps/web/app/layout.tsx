@@ -11,10 +11,10 @@ export const metadata: Metadata = {
   title: 'LIFE', description: 'Personal execution and finance tracker',
   manifest: '/manifest.webmanifest', icons: { icon: '/icon.svg' }, robots: { index: false },
 }
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#000000' }
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#121212' }
 
 /** Sets the saved theme before the first paint, so there is no flash. A fixed string: nothing is interpolated. */
-const THEME = "try{if(localStorage.getItem('theme')==='light'){document.documentElement.dataset.theme='light';document.querySelector('meta[name=theme-color]')?.setAttribute('content','#ffffff')}}catch(e){}"
+const THEME = "try{if(localStorage.getItem('theme')==='light'){document.documentElement.dataset.theme='light';document.querySelector('meta[name=theme-color]')?.setAttribute('content','#f2f2f2')}}catch(e){}"
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

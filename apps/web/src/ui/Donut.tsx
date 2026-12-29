@@ -28,7 +28,7 @@ export function Donut({ slices, title, total, format, onPick, picked }: {
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
-          <span className="w-full truncate text-[11px] text-dim">{lit ? lit.label : total.label}</span>
+          <span className="w-full truncate text-[13px] text-dim">{lit ? lit.label : total.label}</span>
           <span className="num text-base font-bold leading-tight">{lit ? format(lit.value) : total.value}</span>
         </div>
       </div>

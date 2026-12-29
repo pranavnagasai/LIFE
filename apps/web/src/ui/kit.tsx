@@ -17,8 +17,8 @@ export function Button({ kind = 'plain', className, ...p }: ComponentProps<'butt
   return (
     <button type="button" className={cx(
       'min-h-11 rounded-full px-4 text-sm font-medium transition-opacity active:opacity-60 disabled:opacity-40',
-      kind === 'primary' && 'bg-ink font-semibold text-inv',
-      kind === 'plain' && 'border border-line bg-solid text-ink',
+      kind === 'primary' && 'pick font-semibold',
+      kind === 'plain' && 'border border-line bg-card text-ink',
       kind === 'ghost' && 'text-dim', className)} {...p} />
   )
 }
@@ -48,12 +48,12 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
     <div role="tablist" className="flex rounded-full bg-soft p-1">
       {options.map(([v, label]) => (
         <button key={v} type="button" role="tab" aria-selected={v === value} onClick={() => onChange(v)}
-          className={cx('min-h-10 flex-1 rounded-full px-3 text-sm', v === value ? 'bg-ink font-semibold text-inv' : 'text-dim')}>{label}</button>
+          className={cx('min-h-10 flex-1 rounded-full px-3 text-sm', v === value ? 'pick' : 'text-dim')}>{label}</button>
       ))}
     </div>
   )
 }
-export const inputClass = 'min-h-11 w-full rounded-xl border border-line bg-solid px-3 text-base text-ink placeholder:text-dim/70 focus:border-dim focus:outline-none'
+export const inputClass = 'min-h-11 w-full rounded-xl border border-line bg-soft px-3 text-base text-ink placeholder:text-dim/70 focus:border-dim focus:outline-none'
 export const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <label className="block space-y-1"><span className="text-xs text-dim">{label}</span>{children}</label>
 )
@@ -68,7 +68,7 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
   return (
     <dialog ref={ref} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }}
       onPointerDown={e => e.target === ref.current && onClose()}
-      className={cx('sheet m-0 mt-auto max-h-[88dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border border-line bg-solid p-0 text-ink backdrop:bg-black/40 md:m-auto md:rounded-3xl', wide ? 'md:max-w-3xl' : 'md:max-w-md')}>
+      className={cx('sheet m-0 mt-auto max-h-[88dvh] w-full max-w-none overflow-y-auto rounded-t-3xl glass-sheet border border-line p-0 text-ink backdrop:bg-black/30 backdrop:backdrop-blur-sm md:m-auto md:rounded-3xl', wide ? 'md:max-w-3xl' : 'md:max-w-md')}>
       <div className="space-y-4 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <h2 className="text-lg font-bold">{title}</h2>
         {children}
@@ -92,7 +92,7 @@ export function Toaster() {
   return (
     <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 flex justify-center">
       {t && (
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-ink pl-4 text-sm text-inv">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-full glass border border-line pl-4 text-sm text-ink">
           <span className="py-3">{t.text}</span>
           {t.undo ? <button type="button" className="min-h-11 px-4 font-bold underline" onClick={() => { t.undo!(); showToast(null) }}>Undo</button> : <span className="pr-4" />}
         </div>

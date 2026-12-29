@@ -1,52 +1,92 @@
 @import 'tailwindcss';
-/* Black and white only. Black is the default; data-theme="light" turns it white. */
+/* Black and white only, kept soft for the eyes. Charcoal is the default; data-theme="light" turns it pale. */
 @theme static {
-  --color-ink: #ffffff;
-  --color-inv: #000000;
-  --color-page: #000000;
-  --color-card: #0a0a0a;
-  --color-solid: #0a0a0a;
-  --color-line: #262626;
-  --color-dim: #a3a3a3;
-  --color-soft: #1a1a1a;
-  --color-accent: #ffffff;
-  --color-accent-soft: #737373;
-  --color-chart-1: #ffffff;
-  --color-chart-2: #c4c4c4;
-  --color-chart-3: #969696;
-  --color-chart-4: #6e6e6e;
-  --color-chart-5: #4c4c4c;
+  --color-ink: #e0e0e0;
+  --color-inv: #121212;
+  --color-page: #121212;
+  --color-card: rgb(255 255 255 / 0.04);
+  --color-solid: #1a1a1a;
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-dim: #acacac;
+  --color-soft: rgb(255 255 255 / 0.07);
+  --color-accent: #e0e0e0;
+  --color-accent-soft: #6e6e6e;
+  --color-chart-1: #d0d0d0;
+  --color-chart-2: #a8a8a8;
+  --color-chart-3: #848484;
+  --color-chart-4: #636363;
+  --color-chart-5: #484848;
   --color-chart-other: #303030;
+  /* Glass: the selected state, floating bars, sheets, and the faint light behind them. */
+  --color-pick: rgb(255 255 255 / 0.12);
+  --color-edge: rgb(255 255 255 / 0.1);
+  --color-glass: rgb(24 24 24 / 0.88);
+  --color-sheet: rgb(28 28 28 / 0.8);
+  --color-glow: rgb(255 255 255 / 0.07);
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 1.3;
+  --font-weight-normal: 500;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 650;
+  --font-weight-bold: 700;
   --font-sans: var(--font-urbanist), ui-rounded, system-ui, sans-serif;
 }
 :root[data-theme='light'] {
-  --color-ink: #000000;
-  --color-inv: #ffffff;
-  --color-page: #ffffff;
-  --color-card: #ffffff;
-  --color-solid: #ffffff;
-  --color-line: #e2e2e2;
-  --color-dim: #5e5e5e;
-  --color-soft: #f0f0f0;
-  --color-accent: #000000;
+  --color-ink: #171717;
+  --color-inv: #f2f2f2;
+  --color-page: #f2f2f2;
+  --color-card: rgb(255 255 255 / 0.62);
+  --color-solid: #fafafa;
+  --color-line: rgb(0 0 0 / 0.07);
+  --color-dim: #454545;
+  --color-soft: rgb(0 0 0 / 0.05);
+  --color-accent: #171717;
   --color-accent-soft: #a3a3a3;
-  --color-chart-1: #000000;
-  --color-chart-2: #404040;
-  --color-chart-3: #6b6b6b;
-  --color-chart-4: #949494;
-  --color-chart-5: #bababa;
-  --color-chart-other: #d9d9d9;
+  --color-chart-1: #262626;
+  --color-chart-2: #4a4a4a;
+  --color-chart-3: #6f6f6f;
+  --color-chart-4: #959595;
+  --color-chart-5: #b8b8b8;
+  --color-chart-other: #d6d6d6;
+  --color-pick: rgb(0 0 0 / 0.08);
+  --color-edge: rgb(0 0 0 / 0.08);
+  --color-glass: rgb(248 248 248 / 0.9);
+  --color-sheet: rgb(250 250 250 / 0.85);
+  --color-glow: rgb(0 0 0 / 0.05);
   color-scheme: light;
 }
 html { color: var(--color-ink); background: var(--color-page); color-scheme: dark; -webkit-text-size-adjust: 100%; }
 html[data-theme='light'] { color-scheme: light; }
-body { margin: 0; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+body { font-weight: 500; margin: 0; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+/* Two faint patches of light, so the frosted surfaces have something to show through. */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(60rem 40rem at 10% -5%, var(--color-glow), transparent 70%),
+              radial-gradient(50rem 40rem at 100% 80%, var(--color-glow), transparent 70%);
+}
+select option { background: var(--color-solid); color: var(--color-ink); }
 button { touch-action: manipulation; cursor: pointer; }
+/* Blur only on things that float over content. Cards are just tinted, which keeps scrolling fast. */
+@utility glass { background: var(--color-glass); backdrop-filter: blur(22px) saturate(1.2); }
+@utility glass-sheet { background: var(--color-sheet); backdrop-filter: blur(30px); }
+@utility pick { background: var(--color-pick); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-edge); }
 .num { font-variant-numeric: tabular-nums; }
 .row { content-visibility: auto; contain-intrinsic-size: auto 60px; }
-.glass { background: var(--color-page); }
-:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+:focus-visible { outline: 1.5px solid var(--color-dim); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .sheet[open] { animation: up 160ms ease-out; }
   @keyframes up { from { transform: translateY(24px); opacity: 0; } }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --color-glass: var(--color-page); --color-sheet: var(--color-solid); --color-glow: transparent; }
 }
