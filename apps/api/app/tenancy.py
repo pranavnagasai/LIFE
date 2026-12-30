@@ -17,7 +17,7 @@ from .db import engine
 
 TABLES = ("accounts", "applied_mutations", "bill_marks", "bills", "budgets", "categories", "goal_logs", "goals",
           "holdings", "net_worth_daily", "notes", "planner_items", "routine_logs", "routines", "statement_imports",
-          "transaction_links", "transactions")
+          "task_groups", "transaction_links", "transactions")
 SCHEMA = re.compile(r"public|u_[0-9a-f]{32}")
 _CATEGORIES = Path(__file__).parent.parent / "migrations" / "versions" / "0002_categories.py"
 

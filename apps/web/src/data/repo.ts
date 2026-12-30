@@ -44,6 +44,7 @@ export const setItemSaved = (i: PlannerItem, saved: boolean) =>
   create('planner_items', {
     title: i.title, description: i.description ?? null, scheduled_date: i.scheduled_date ?? null, scheduled_time: i.scheduled_time ?? null,
     duration_min: i.duration_min ?? null, is_done: i.is_done, done_at: i.done_at ?? null, saved,
+    ...(i.group_id && { group_id: i.group_id }), ...(i.important && { important: true }),
   }, i.id)
 export const setBudget = (month: string, amount: number) =>
   create('budgets', { month, amount }, dated('00000000-0000-4000-8001-0000', month))

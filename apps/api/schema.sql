@@ -1,5 +1,5 @@
 -- LIFE tables. Paste all of this into Neon > SQL Editor and run it once, on an empty database.
--- Generated from migrations/versions (0001 to 0005). All or nothing: an error leaves nothing behind.
+-- Generated from migrations/versions (0001 to 0006). All or nothing: an error leaves nothing behind.
 BEGIN;
 
 CREATE SEQUENCE sync_rev;
@@ -286,5 +286,20 @@ CREATE TABLE broker_keys (
     PRIMARY KEY (user_id, broker));
 
 UPDATE alembic_version SET version_num = '0005' WHERE version_num = '0004';
+
+-- 0006: task groups and starred tasks; repeating tasks get a start date, a length and a group
+ALTER TABLE planner_items ADD COLUMN group_id UUID, ADD COLUMN important BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE routines ADD COLUMN start_date DATE,
+    ADD COLUMN duration_min INTEGER CHECK (duration_min > 0), ADD COLUMN group_id UUID,
+    ADD COLUMN important BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE task_groups (
+    id UUID PRIMARY KEY, name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    rev BIGINT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL, deleted_at TIMESTAMPTZ);
+CREATE INDEX ON task_groups (rev);
+CREATE TRIGGER touch BEFORE INSERT OR UPDATE ON task_groups
+    FOR EACH ROW EXECUTE FUNCTION touch_row();
+
+UPDATE alembic_version SET version_num = '0006' WHERE version_num = '0005';
 
 COMMIT;

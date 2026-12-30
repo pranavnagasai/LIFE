@@ -1,6 +1,6 @@
 # Architecture
 
-How LIFE works **as built** (28 December 2026). [LLD.md](LLD.md) is the earlier design; where they differ, the code and this file are right.
+How LIFE works **as built** (30 December 2026). [LLD.md](LLD.md) is the earlier design; where they differ, the code and this file are right.
 
 ## Shape
 
@@ -26,15 +26,16 @@ In development, Next.js on `localhost:3000` proxies `/api/*` to FastAPI on `127.
 | `app/globals.css` | All colours (black and white, `data-theme="light"` for white) |
 | `src/shell/AppShell.tsx` | Sign-in gate, three sections and their sub-tabs, the one "+" button, theme |
 | `src/shell/Account.tsx` | Sign in / create account screen, account sheet, sync status |
-| `src/features/Planner.tsx` | List (with Saved and History), Calendar, Notes |
+| `src/features/Planner.tsx` | List (with Kept and History), Calendar, the day list, Notes |
+| `src/features/tasks/` | `TaskBar.tsx` (the one add and edit form), `Board.tsx` (group tiles), `actions.ts` (tick, delete) |
 | `src/features/Routine.tsx` | Habits, goals, their graphs |
 | `src/features/Expenses.tsx`, `AddSheet.tsx`, `Bills.tsx`, `Groups.tsx` | Money section |
 | `src/features/ImportSheet.tsx` | Statement upload, preview and editing |
 | `src/features/Finances.tsx` | Net worth, a card per connected app, holdings |
 | `src/features/KeysSheet.tsx` | Connect screen: each person pastes their own Binance or Kite keys |
-| `src/ui/` | `kit.tsx` (Card, Button, Sheet, toast), `Donut.tsx`, `LineChart.tsx` |
+| `src/ui/` | `kit.tsx` (Card, Button, Sheet, toast), `Donut.tsx`, `LineChart.tsx`, `motion.ts` |
 | `src/data/` | `db.ts` (tables), `repo.ts` (all writes), `sync.ts`, `api.ts`, `wire.ts` (money and number formats), `portfolio.ts`, `retention.ts` |
-| `src/domain/` | Pure logic with no React or database; tested by `domain.test.ts` |
+| `src/domain/` | Pure logic with no React or database, with tests beside it. `tasks.ts` (what is on which day), `tiles.ts` (the grid) |
 | `src/platform.ts` | Web vs Android: API address, token storage |
 | `public/sw.js` | Lets the web app open offline. Never caches `/api/` |
 | `android/` | Capacitor project |
@@ -54,7 +55,7 @@ In development, Next.js on `localhost:3000` proxies `/api/*` to FastAPI on `127.
 | `app/keystore.py` | Each person's broker keys, encrypted |
 | `app/retention.py` | What is erased, and when |
 | `app/reset_password.py` | Command-line password reset |
-| `migrations/versions/` | Schema, 0001 to 0005 |
+| `migrations/versions/` | Schema, 0001 to 0006 |
 | `schema.sql`, `upgrade-0004.sql` | The same, for pasting into Neon by hand |
 
 ## Endpoints
@@ -104,6 +105,14 @@ Ids that must match across devices are built, not random: habit logs, goal logs 
 - Money: `NUMERIC` in Postgres, decimal **strings** on the wire, integer **paise** on the device (`data/wire.ts`). Never a float for money. Holding units and prices are plain numbers.
 - Dates are `YYYY-MM-DD` strings, times `HH:MM`. The server's "today" is India time.
 
+## Tasks
+
+- A one-off task is a `planner_items` row. A repeating one is a `routines` row (a habit, so it also has a streak under Routine); each tick is a `routine_logs` row and counts for that whole day, week or month.
+- `task_groups` holds the groups. `group_id` empty means **Main**, and so does the id of a deleted group, so there is no foreign key.
+- `important` is the star. The calendar **draws only starred Main tasks**; the rest of a day is counted as "+N more" (daily repeats are not counted, or every day would show it). Tapping a task there shows it in its list: the List tab for today, a sheet for other days.
+- Where each tile sits is per device: `localStorage` `tiles.3` (wide screens) and `tiles.2` (phones).
+- Motion is one quiet ease everywhere (`--ease`); only finishing a task bounces (`--boing`, `ui/motion.ts`).
+
 ## Rules that decide the numbers
 
 - Everything that goes out is spending, except a transfer between your own accounts (linked automatically by bank reference, or confirmed by you) and cash already counted at the ATM (`domain/ledger.ts`).
@@ -138,7 +147,7 @@ No holdings are stored in the database. They are fetched on demand and cached on
 ## Stored on the device
 
 - IndexedDB `monolith`: the synced tables, `outbox`, and `meta` (`account`, `user`, `locked`, `cursor`, `portfolio`). **Do not rename the database**: that would orphan data on people's devices.
-- `localStorage`: `theme`, `sub.day`, `sub.money`, `sub.finances`.
+- `localStorage`: `theme`, `sub.day`, `sub.money`, `sub.finances`, `tiles.2`, `tiles.3`.
 - Android: the session token, encrypted.
 
 ## Changing the data model
@@ -148,7 +157,7 @@ No holdings are stored in the database. They are fetched on demand and cached on
 3. `sync.py`: add the column to `CREATE` (and `UPDATE` if devices may change it).
 4. `data/db.ts`: the type; for a new table or index, a new Dexie `version()` and `TABLES`.
 5. `data/wire.ts` for money or number columns. A task field must also go into `setItemSaved` in `repo.ts`.
-6. Tests in `apps/api/tests` and `domain.test.ts`.
+6. Tests in `apps/api/tests` and `src/domain/*.test.ts`.
 
 ## Interface conventions (from the owner)
 

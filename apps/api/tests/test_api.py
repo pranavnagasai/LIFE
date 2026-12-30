@@ -313,6 +313,25 @@ def test_every_table_is_copied_for_new_people(api):
     assert set(found) - {"users", "sessions", "broker_keys", "alembic_version"} == set(TABLES)
 
 
+def test_task_groups_and_repeating_tasks(api):
+    group, habit, task = str(uuid4()), str(uuid4()), str(uuid4())
+    ok = lambda r: r["results"][0]["status"] == "ok"
+    assert ok(push(api, "task_groups", "upsert", group, name="Work"))
+    assert ok(push(api, "routines", "upsert", habit, title="stretch", cadence="daily",
+                   start_date="2026-12-30", time_of_day="07:00", duration_min=60, group_id=group))
+    assert ok(push(api, "planner_items", "upsert", task, title="report", group_id=group, important=True))
+    got = api.post("/api/sync", json=nothing()).json()["changes"]
+    [r] = got["routines"]
+    assert (r["start_date"], r["time_of_day"], r["duration_min"], r["group_id"]) == ("2026-12-30", "07:00", 60, group)
+    assert got["planner_items"][0]["important"] is True and got["planner_items"][0]["group_id"] == group and got["task_groups"][0]["name"] == "Work"
+    assert not ok(push(api, "task_groups", "upsert", str(uuid4()), name=""))
+
+    api.cookies.clear()
+    assert signup(api, "friend@example.com").status_code == 200
+    assert not {"task_groups", "routines", "planner_items"} & set(api.post("/api/sync", json=nothing()).json()["changes"])
+    assert ok(push(api, "task_groups", "upsert", str(uuid4()), name="Mine"))
+
+
 # --- what is erased ---
 
 def test_finished_tasks_clear_the_next_day_unless_saved(api):

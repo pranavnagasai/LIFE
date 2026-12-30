@@ -5,6 +5,7 @@ import { db, type Goal, type GoalLog, type Routine as R } from '../data/db'
 import { create, remove, restore, saveGoal, setRoutineDone, update } from '../data/repo'
 import { addDays, fmtFull, fmtTime, iso, weekStart } from '../domain/dates'
 import { bestStreak, completion, level, periodOf, streak, type Cadence } from '../domain/streaks'
+import { startOf } from '../domain/tasks'
 import { useAddAction } from '../shell/addAction'
 import { Button, Card, CardTitle, Check, cx, Field, inputClass, Page, Segmented, Sheet, showToast, useNow } from '../ui/kit'
 import { LineChart } from '../ui/LineChart'
@@ -34,7 +35,7 @@ export default function Routine({ active }: { active: boolean }) {
       byRoutine.set(l.routine_id, [...(byRoutine.get(l.routine_id) ?? []), l.log_date])
       byDay.set(l.log_date, (byDay.get(l.log_date) ?? new Set()).add(l.routine_id))
     }
-    const daily = data.routines.filter(r => r.cadence === 'daily').map(r => ({ id: r.id, from: r.created_at ? iso(new Date(r.created_at)) : date }))
+    const daily = data.routines.filter(r => r.cadence === 'daily').map(r => ({ id: r.id, from: startOf(r) }))
     const day = (d: string) => {
       const due = daily.filter(r => r.from <= d || byDay.get(d)?.has(r.id))
       return { done: due.filter(r => byDay.get(d)?.has(r.id)).length, total: due.length }
@@ -133,7 +134,7 @@ export default function Routine({ active }: { active: boolean }) {
 
 function HabitGraph({ habit, dates, cells, date, year }: { habit: R; dates: string[]; cells: string[]; date: string; year: boolean }) {
   const done = new Set(dates), unit = { daily: 'd', weekly: 'w', monthly: 'm' }[habit.cadence], period = { daily: 'days', weekly: 'weeks', monthly: 'months' }[habit.cadence]
-  const created = habit.created_at ? iso(new Date(habit.created_at)) : date
+  const created = startOf(habit) > date ? date : startOf(habit)
   const since = dates.reduce((a, d) => (d < a ? d : a), created)
   const c = completion(habit.cadence, dates, since, date), pct = c.of ? Math.round((c.done / c.of) * 100) : 0
   return (

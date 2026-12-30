@@ -10,3 +10,8 @@ export const ChartIcon = () => <Icon><path d="M4 19h16M6.5 15v-3M12 15V7M17.5 15
 export const PlusIcon = ({ className }: { className?: string }) => <Icon className={className}><path d="M12 5v14M5 12h14" /></Icon>
 export const RefreshIcon = () => <Icon><path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5l2-2.5M20 20v-5h-5" /></Icon>
 export const BookmarkIcon = ({ filled }: { filled?: boolean }) => <Icon><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z" fill={filled ? 'currentColor' : 'none'} /></Icon>
+export const CalendarIcon = () => <Icon><rect x="4" y="5.5" width="16" height="15" rx="3" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></Icon>
+export const ClockIcon = () => <Icon><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></Icon>
+export const RepeatIcon = ({ className }: { className?: string }) => <Icon className={className}><path d="M4 12V9a3 3 0 0 1 3-3h12m0 0-3-3m3 3-3 3M20 12v3a3 3 0 0 1-3 3H5m0 0 3 3m-3-3 3-3" /></Icon>
+export const StarIcon = ({ filled }: { filled?: boolean }) => <Icon><path d="m12 4 2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7Z" fill={filled ? 'currentColor' : 'none'} /></Icon>
+export const ExpandIcon = ({ className }: { className?: string }) => <Icon className={className}><path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6" /></Icon>

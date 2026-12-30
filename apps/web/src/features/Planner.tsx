@@ -4,39 +4,95 @@ import { useEffect, useRef, useState } from 'react'
 import { db, type Note, type PlannerItem } from '../data/db'
 import { create, remove, restore, setItemDone, setItemSaved, update } from '../data/repo'
 import { layoutDay } from '../domain/calendarLayout'
-import { addDays, addMonths, fmtDay, fmtDuration, fmtFull, fmtMonth, fmtTime, fmtWeekday, iso, monthGrid, weekDays } from '../domain/dates'
+import { addDays, addMonths, fmtDay, fmtDuration, fmtFull, fmtMonth, fmtTime, fmtWeekday, fromMin, iso, monthGrid, weekDays } from '../domain/dates'
 import { parseQuickAdd, splitDump, type Parsed } from '../domain/quickAdd'
+import { dayTasks, fromItem, onCalendar, sortTasks, todayTasks, type Task } from '../domain/tasks'
 import { useAddAction } from '../shell/addAction'
-import { BookmarkIcon } from '../shell/icons'
-import { Button, Card, CardTitle, Check, cx, Field, inputClass, Page, Segmented, Sheet, showToast, useNow } from '../ui/kit'
+import { BookmarkIcon, RepeatIcon } from '../shell/icons'
+import { Button, Card, Check, cx, inputClass, Page, Segmented, Sheet, showToast, useNow } from '../ui/kit'
+import { canTick, setDone } from './tasks/actions'
+import { Board, TaskRow, type RowActions } from './tasks/Board'
+import { TaskBar, type TaskBarHandle } from './tasks/TaskBar'
 
 type Draft = Omit<PlannerItem, 'id'>
 const toDraft = (p: Parsed): Draft => ({ title: p.title, description: null, scheduled_date: p.date ?? null, scheduled_time: p.time ?? null, duration_min: p.durationMin ?? null, is_done: false })
 const describe = (p: { scheduled_date?: string | null; scheduled_time?: string | null; duration_min?: number | null }) =>
-  [p.scheduled_date ? fmtFull(p.scheduled_date) : 'No date', p.scheduled_date && (p.scheduled_time ? fmtTime(p.scheduled_time) : 'anytime'), p.scheduled_time && fmtDuration(p.duration_min ?? 60)].filter(Boolean).join(' · ')
+  [p.scheduled_date ? fmtFull(p.scheduled_date) : 'No date', p.scheduled_date && (p.scheduled_time ? fmtTime(p.scheduled_time) : 'all day'), p.scheduled_time && fmtDuration(p.duration_min ?? 60)].filter(Boolean).join(' · ')
 const toggle = (i: PlannerItem) => void setItemDone(i.id, !i.is_done)
+const live = <T extends { deleted_at?: string | null }>(x: T[]) => x.filter(r => !r.deleted_at)
+
+/** What a day holds beyond what is drawn. */
+const More = ({ n, onClick }: { n: number; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="min-h-10 w-full px-1.5 text-left text-xs text-dim hover:text-ink md:min-h-7">+{n} more</button>
+)
+
+/** A calendar block: one task on one day. */
+type CalItem = { id: string; title: string; scheduled_date: string; scheduled_time: string | null; duration_min: number | null; is_done: boolean; task: Task }
+const toCal = (t: Task): CalItem => ({ id: t.key, title: t.title, scheduled_date: t.day!, scheduled_time: t.time, duration_min: t.duration, is_done: t.done, task: t })
+const EMPTY: ReadonlySet<string> = new Set()
 
 type View = 'day' | 'week' | 'month'
-export default function Planner({ active, tab }: { active: boolean; tab: 'list' | 'calendar' | 'notes' }) {
-  const [sheet, setSheet] = useState<{ item?: PlannerItem; draft: Draft } | null>(null)
+export default function Planner({ active, tab, openList }: { active: boolean; tab: 'list' | 'calendar' | 'notes'; openList: () => void }) {
   const now = useNow()
   const [day, setDay] = useState(now.date)
   const [view, setView] = useState<View>(() => (matchMedia('(max-width: 767px)').matches ? 'day' : 'week'))
+  const [arranging, setArranging] = useState(false)
+  const [held, setHeld] = useState(EMPTY)
+  const [bouncing, setBouncing] = useState(EMPTY)
+  const bar = useRef<TaskBarHandle>(null)
+  const [listing, setListing] = useState<string | null>(null)
+  const [lit, setLit] = useState<string>()
+  useEffect(() => {
+    if (!lit) return
+    const t = setTimeout(() => setLit(undefined), 2500)
+    return () => clearTimeout(t)
+  }, [lit])
   const step = (n: number) => setDay(view === 'month' ? addMonths(day, n) : addDays(day, view === 'week' ? 7 * n : n))
   // Tapping the date range, or Today when already there, switches between the week and the month.
   const flip = () => setView(view === 'month' ? 'week' : 'month')
-  const today = useLiveQuery(async () => (await db.planner_items.where('scheduled_date').equals(now.date).toArray()).filter(i => !i.deleted_at), [now.date])
-  const open = (item: PlannerItem) => setSheet({ item, draft: item })
+  const data = useLiveQuery(async () => {
+    const [items, routines, logs, groups] = await Promise.all([db.planner_items.toArray(), db.routines.toArray(), db.routine_logs.toArray(), db.task_groups.toArray()])
+    const named = live(groups).sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
+    return { items, routines, logs, groups: new Set(named.map(g => g.id)), named }
+  })
+  const today = data ? todayTasks(data, now.date) : []
+  const range = view === 'month' ? monthGrid(day) : weekDays(day)
+  const every = data && tab === 'calendar' ? dayTasks(data, range) : []
+  const calendar = every.filter(onCalendar).map(toCal)
+
+  const change = (set: typeof setHeld, key: string, on: boolean) => set(o => { const n = new Set(o); if (on) n.add(key); else n.delete(key); return n })
+  // A ticked task stays put for a moment, then drops to the bottom with a bounce.
+  const tick = (t: Task, done: boolean) => {
+    if (done) {
+      change(setHeld, t.key, true)
+      setTimeout(() => { change(setBouncing, t.key, true); change(setHeld, t.key, false) }, 500)
+      setTimeout(() => change(setBouncing, t.key, false), 1500)
+    }
+    void setDone(t, done)
+  }
+  const star = (t: Task) => void update(t.repeat ? 'routines' : 'planner_items', t.id, { important: !t.important })
+  const keep = (t: Task) => { if (t.item) void setItemSaved(t.item, !t.saved) }
+  const edit = (t: Task) => bar.current?.open(t)
+  const row: RowActions = { today: now.date, lit, held, bouncing, tick, edit, star, keep }
+  // Today's full list is the List tab; any other day opens over the calendar.
+  const more = (d: string) => (d === now.date ? openList() : setListing(d))
+  // Tapping a task on the calendar shows it in its list. Editing is one more tap there.
+  const locate = (t: Task) => { setLit(t.key); more(t.day!) }
+  // The bar can take the keyboard only once the sheet has closed.
+  const fromSheet = (run: () => void) => { setListing(null); requestAnimationFrame(run) }
+  const editItem = (i: PlannerItem) => edit(fromItem(i, data?.groups ?? EMPTY))
+
   const week = weekDays(day)
   const title = tab === 'notes' ? undefined : tab === 'list' ? "Today's plan" : (
     <button type="button" onClick={flip} aria-label="Switch between week and month" className="min-h-11 whitespace-nowrap text-left text-base md:text-xl">
       {view === 'month' ? fmtMonth(day) : view === 'week' ? `${fmtDay(week[0]!)} – ${fmtDay(week[6]!)}` : fmtFull(day)} <span aria-hidden className="text-sm text-dim">▾</span>
     </button>
   )
-  const newItem = () => setSheet({ draft: { ...toDraft({ title: '' }), scheduled_date: tab === 'calendar' ? day : now.date } })
-  useAddAction(active && tab !== 'notes', 'Add to plan', newItem)
+  // Something added from the calendar is starred, or it would not show there.
+  useAddAction(active && tab !== 'notes', 'Add to plan', () => bar.current?.open(undefined, tab === 'calendar' ? { date: day, important: true } : {}))
   const rightSide = <>
-      {tab === 'list' && today && today.length > 0 && <span className="num text-xs">{today.filter(i => i.is_done).length} of {today.length} done</span>}
+      {tab === 'list' && today.length > 0 && <span className="num text-xs">{today.filter(t => t.done).length} of {today.length} done</span>}
+      {tab === 'list' && <Button className="px-3" aria-pressed={arranging} onClick={() => setArranging(!arranging)}>{arranging ? 'Done' : 'Arrange'}</Button>}
       {tab === 'calendar' && <>
         <Button aria-label={`Previous ${view}`} className="px-3" onClick={() => step(-1)}>‹</Button>
         <Button className="px-3" onClick={() => (day === now.date ? flip() : setDay(now.date))}>Today</Button>
@@ -46,86 +102,57 @@ export default function Planner({ active, tab }: { active: boolean; tab: 'list' 
   return (
     <Page title={title} right={tab === 'notes' ? undefined : rightSide}>
       {tab === 'calendar' && <div className="mb-3 md:ml-auto md:w-72"><Segmented value={view} onChange={setView} options={[['day', 'Day'], ['week', 'Week'], ['month', 'Month']]} /></div>}
-      {tab !== 'notes' && (
-        <div className={cx('mb-3', tab === 'calendar' && 'max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:mb-0 max-md:rounded-2xl max-md:border max-md:border-line max-md:glass max-md:p-2')}>
-          <QuickAdd onReview={draft => setSheet({ draft })} />
-        </div>
-      )}
-      {tab === 'list' && <ListView today={now.date} items={today ?? []} onEdit={open} />}
-      {tab === 'calendar' && <Calendar view={view} day={day} now={now} setDay={setDay} openDay={d => { setDay(d); setView('day') }} onOpen={open} active={active} />}
+      {tab !== 'notes' && <TaskBar ref={bar} today={now.date} groups={data?.named ?? []} defaultDate={tab === 'calendar' ? day : now.date} starByDefault={tab === 'calendar'} />}
+      {tab === 'list' && data && <>
+        <Board tasks={today} groups={data.named} arranging={arranging} onAdd={group => bar.current?.open(undefined, { group })} {...row} />
+        <div className="mt-3 grid items-start gap-3 lg:grid-cols-3"><Saved onEdit={editItem} /><History today={now.date} onEdit={editItem} /><BrainDump /></div>
+      </>}
+      {tab === 'calendar' && <Calendar view={view} day={day} now={now} setDay={setDay} openDay={d => { setDay(d); setView('day') }} active={active} items={calendar} every={every} onMore={more}
+        onOpen={i => locate(i.task)} onToggle={(i, done) => tick(i.task, done)} onSlot={(date, time) => bar.current?.open(undefined, { date, time, important: true })} />}
       {tab === 'notes' && <Notes active={active} />}
-      {sheet && <ItemSheet {...sheet} onClose={() => setSheet(null)} />}
+      {listing && data && <DayList date={listing} tasks={dayTasks(data, [listing])} groups={data.named} {...row}
+        edit={t => fromSheet(() => edit(t))} onAdd={() => fromSheet(() => bar.current?.open(undefined, { date: listing, important: true }))} onClose={() => setListing(null)} />}
     </Page>
   )
 }
 
-function QuickAdd({ onReview }: { onReview: (d: Draft) => void }) {
-  const [text, setText] = useState('')
-  const parsed = text.trim() ? parseQuickAdd(text) : null
+/** Every task of one day, under its group. */
+function DayList({ date, tasks, groups, onAdd, onClose, ...a }: RowActions & { date: string; tasks: Task[]; groups: { id: string; name: string }[]; onAdd: () => void; onClose: () => void }) {
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => { body.current?.querySelector(`[data-flip="${a.lit && CSS.escape(a.lit)}"]`)?.scrollIntoView({ block: 'center' }) }, [])
   return (
-    <form onSubmit={async e => {
-      e.preventDefault()
-      if (!parsed) return
-      const draft = toDraft(parsed)
-      setText('')
-      // Phone: check before saving. Desktop: save at once, with Undo.
-      if (matchMedia('(max-width: 767px)').matches) return onReview(draft)
-      const id = await create('planner_items', draft)
-      showToast({ text: `Added: ${draft.title} · ${describe(draft)}`, undo: () => void remove('planner_items', id) })
-    }}>
-      <input className={inputClass} aria-label="Quick add" enterKeyHint="done" maxLength={300} value={text} onChange={e => setText(e.target.value)} placeholder="Gym tomorrow 7am for 45 min" />
-      {parsed && <p aria-live="polite" className="px-1 pt-1.5 text-xs text-dim">{parsed.title} · {describe(toDraft(parsed))}</p>}
-    </form>
-  )
-}
-
-function ItemSheet({ item, draft, onClose }: { item?: PlannerItem; draft: Draft; onClose: () => void }) {
-  const [f, set] = useState({ title: draft.title, date: draft.scheduled_date ?? '', time: draft.scheduled_time ?? '', min: String(draft.duration_min ?? 60), description: draft.description ?? '' })
-  const fallbackTitle = f.date && f.time ? `To-do at ${fmtTime(f.time)}` : 'To-do'
-  return (
-    <Sheet title={item ? 'Edit item' : 'New item'} onClose={onClose}>
-      <form className="space-y-4" onSubmit={async e => {
-        e.preventDefault()
-        const time = f.date && f.time ? f.time : null
-        const v: Draft = { title: f.title.trim() || fallbackTitle, description: f.description.trim() || null, scheduled_date: f.date || null, scheduled_time: time, duration_min: time ? Number(f.min) || 60 : null, is_done: draft.is_done }
-        await (item ? update('planner_items', item.id, v) : create('planner_items', v))
-        onClose()
-      }}>
-        <Field label="Title"><input className={inputClass} autoFocus={!item} maxLength={300} value={f.title} onChange={e => set({ ...f, title: e.target.value })} placeholder={`Optional. Empty saves it as “${fallbackTitle}”`} /></Field>
-        <Field label="Date"><input type="date" className={inputClass} value={f.date} onChange={e => set({ ...f, date: e.target.value })} /></Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Time (blank = anytime)"><input type="time" className={inputClass} disabled={!f.date} value={f.time} onChange={e => set({ ...f, time: e.target.value })} /></Field>
-          <Field label="Length (empty = 60 min)"><input type="number" min="5" max="1440" className={inputClass} disabled={!f.time} value={f.min} placeholder="60" onChange={e => set({ ...f, min: e.target.value })} /></Field>
-        </div>
-        <Field label="Description"><textarea rows={3} className={cx(inputClass, 'py-2')} value={f.description} onChange={e => set({ ...f, description: e.target.value })} /></Field>
-        {item && <Button className="w-full" onClick={() => { toggle(item); onClose() }}>{item.is_done ? 'Mark not done' : 'Mark done'}</Button>}
-        <div className="flex gap-2">
-          {item ? <Button onClick={async () => { await remove('planner_items', item.id); onClose(); showToast({ text: 'Deleted', undo: () => void restore('planner_items', item.id) }) }}>Delete</Button>
-            : <Button className="flex-1" onClick={onClose}>Cancel</Button>}
-          <Button type="submit" kind="primary" className="flex-1">{item ? 'Save' : 'Add to plan'}</Button>
-        </div>
-      </form>
+    <Sheet title={fmtFull(date)} onClose={onClose}>
+      <div ref={body} className="space-y-3">
+      {!tasks.length && <p className="text-sm text-dim">Nothing on this day.</p>}
+      {[{ id: null, name: 'Main' }, ...groups].map(g => {
+        const list = sortTasks(tasks.filter(t => t.group === g.id), a.held)
+        return !!list.length && (
+          <section key={g.id ?? 'main'}>
+            <h3 className="text-xs font-semibold text-dim">{g.name}</h3>
+            <ul className="divide-y divide-line">{list.map(t => <TaskRow key={t.key} task={t} {...a} />)}</ul>
+          </section>
+        )
+      })}
+      </div>
+      <div className="flex justify-between"><Button onClick={onClose}>Close</Button><Button kind="primary" onClick={onAdd}>+ Add to this day</Button></div>
     </Sheet>
   )
 }
 
-function ListView({ today, items, onEdit }: { today: string; items: PlannerItem[]; onEdit: (i: PlannerItem) => void }) {
-  const other = useLiveQuery(async () => {
-    const all = (await db.planner_items.toArray()).filter(i => !i.deleted_at && !i.is_done)
-    return { undated: all.filter(i => !i.scheduled_date), late: all.filter(i => i.scheduled_date && i.scheduled_date < today).sort((a, b) => b.scheduled_date!.localeCompare(a.scheduled_date!)) }
-  }, [today])
-  const left = items.filter(i => !i.is_done)
-  const sorted = left.sort((a, b) => (a.scheduled_time ?? '99').localeCompare(b.scheduled_time ?? '99'))
+/** A card that is only its title until tapped. */
+function Drop({ title, note, children }: { title: string; note: React.ReactNode; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
-      <div className="space-y-3">
-        <Card>{sorted.length ? <ul className="divide-y divide-line">{sorted.map(i => <ItemRow key={i.id} item={i} onEdit={onEdit} />)}</ul>
-          : <p className="p-4 text-sm text-dim">{items.length ? 'Everything planned for today is done.' : 'Nothing planned for today. Type above, for example “Dentist Tue 4pm”.'}</p>}</Card>
-        {!!other?.late.length && <Card><CardTitle>Not finished</CardTitle><ul className="divide-y divide-line">{other.late.map(i => <ItemRow key={i.id} item={i} onEdit={onEdit} showDate />)}</ul></Card>}
-        {!!other?.undated.length && <Card><CardTitle>No date</CardTitle><ul className="divide-y divide-line">{other.undated.map(i => <ItemRow key={i.id} item={i} onEdit={onEdit} />)}</ul></Card>}
-      </div>
-      <div className="space-y-3"><Saved onEdit={onEdit} /><History today={today} onEdit={onEdit} /><BrainDump /></div>
-    </div>
+    <Card>
+      <h2>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-sm font-semibold">
+          <span className="flex-1">{title}</span>
+          <span className="num text-xs font-normal text-dim">{note}</span>
+          <span aria-hidden className={cx('text-dim transition-transform', open && 'rotate-180')}>▾</span>
+        </button>
+      </h2>
+      {open && children}
+    </Card>
   )
 }
 /** Tasks you chose to keep. They are never cleared. */
@@ -135,11 +162,10 @@ function Saved({ onEdit }: { onEdit: (i: PlannerItem) => void }) {
     .sort((a, b) => Number(a.is_done) - Number(b.is_done) || a.title.localeCompare(b.title)))
   if (!saved) return null
   return (
-    <Card>
-      <CardTitle right={<span className="num text-xs text-dim">{saved.length || ''}</span>}>Saved</CardTitle>
+    <Drop title="Kept" note={saved.length || ''}>
       {saved.length ? <ul className="divide-y divide-line">{saved.map(i => <ItemRow key={i.id} item={i} onEdit={onEdit} />)}</ul>
-        : <p className="px-4 pb-3 text-sm text-dim">Tap the bookmark on a task to keep it here. Other finished tasks are erased the next day.</p>}
-    </Card>
+        : <p className="px-4 pb-3 text-sm text-dim">Open a group and tap the bookmark on a task to keep it here. Other finished tasks are erased the next day.</p>}
+    </Drop>
   )
 }
 /** Finished items, newest first, under the day they were finished. */
@@ -154,8 +180,7 @@ function History({ today, onEdit }: { today: string; onEdit: (i: PlannerItem) =>
   const groups = new Map<string, typeof shown>()
   for (const d of shown) groups.set(iso(d.at), [...(groups.get(iso(d.at)) ?? []), d])
   return (
-    <Card>
-      <CardTitle right={<span className="num text-xs text-dim">{groups.get(today)?.length ?? 0} done today</span>}>History</CardTitle>
+    <Drop title="History" note={`${groups.get(today)?.length ?? 0} done today`}>
       {!shown.length && <p className="px-4 pb-3 text-sm text-dim">Nothing finished in the last {days} days.</p>}
       {[...groups].map(([d, rows]) => (
         <section key={d}>
@@ -164,7 +189,7 @@ function History({ today, onEdit }: { today: string; onEdit: (i: PlannerItem) =>
         </section>
       ))}
       {shown.length < done.length && <Button kind="ghost" className="w-full" onClick={() => setDays(days + 30)}>Show older</Button>}
-    </Card>
+    </Drop>
   )
 }
 function ItemRow({ item, onEdit, showDate, doneAt }: { item: PlannerItem; onEdit: (i: PlannerItem) => void; showDate?: boolean; doneAt?: string }) {
@@ -180,7 +205,7 @@ function ItemRow({ item, onEdit, showDate, doneAt }: { item: PlannerItem; onEdit
           {doneAt && <span className="num text-xs no-underline">{doneAt}</span>}
           <span aria-hidden className={cx('text-dim transition-transform', open && 'rotate-180')}>▾</span>
         </button>
-        <button type="button" aria-label={item.saved ? `Remove ${item.title} from saved` : `Save ${item.title}`} aria-pressed={!!item.saved} title={item.saved ? 'Saved' : 'Save'}
+        <button type="button" aria-label={item.saved ? `Stop keeping ${item.title}` : `Keep ${item.title}`} aria-pressed={!!item.saved} title={item.saved ? 'Kept' : 'Keep'}
           onClick={() => void setItemSaved(item, !item.saved)} className={cx('-mr-3 grid size-11 shrink-0 place-items-center', item.saved ? 'text-ink' : 'text-dim')}><BookmarkIcon filled={item.saved} /></button>
       </div>
       {open && (
@@ -232,29 +257,39 @@ function BrainDump() {
 }
 
 const HOUR = 64
-type CalProps = { view: View; day: string; now: { date: string; min: number }; setDay: (d: string) => void; openDay: (d: string) => void; onOpen: (i: PlannerItem) => void; active: boolean }
-function Calendar({ view, day, now, setDay, openDay, onOpen, active }: CalProps) {
+type CalProps = {
+  view: View; day: string; now: { date: string; min: number }; items: CalItem[]; every: Task[]; active: boolean; onMore: (d: string) => void
+  setDay: (d: string) => void; openDay: (d: string) => void; onOpen: (i: CalItem) => void
+  onToggle: (i: CalItem, done: boolean) => void; onSlot: (date: string, time?: string) => void
+}
+function Calendar({ view, day, now, items, every, setDay, openDay, onOpen, onToggle, onSlot, onMore, active }: CalProps) {
   const week = weekDays(day), range = view === 'month' ? monthGrid(day) : week
-  const items = useLiveQuery(async () => (await db.planner_items.where('scheduled_date').between(range[0]!, range.at(-1)!, true, true).toArray())
-    .filter(i => !i.deleted_at).sort((a, b) => (a.scheduled_time ?? '').localeCompare(b.scheduled_time ?? '')), [range[0], range.length])
   const touch = useRef(0)
-  const on = (d: string) => (items ?? []).filter(i => i.scheduled_date === d)
+  const on = (d: string) => items.filter(i => i.scheduled_date === d)
+  // How many of a day's tasks are not drawn. Daily repeats are left out, or every day would say "+1 more".
+  const hidden = (d: string, drawn: readonly CalItem[]) => every.filter(t => t.day === d && t.repeat !== 'daily').length - drawn.filter(i => i.task.repeat !== 'daily').length
+  const hint = !items.length && <p className="pb-2 text-xs text-dim">The calendar shows starred Main tasks. Nothing starred here yet.</p>
+  // Every-day repeats would fill each square of the month, so they are named once above it.
+  const daily = [...new Set(items.filter(i => i.task.repeat === 'daily').map(i => i.title))]
 
   if (view === 'month') return (
-    <div className="max-md:pb-20">
+    <div>
+      {hint}
+      {!!daily.length && <p className="flex items-center gap-1.5 pb-2 text-xs text-dim"><RepeatIcon className="size-3.5" />Every day: {daily.join(', ')}</p>}
       <div className="num grid grid-cols-7 pb-1 text-center text-[12px] uppercase text-dim">{week.map(d => <span key={d}>{fmtWeekday(d)}</span>)}</div>
       <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-line">
         {range.map((d, i) => {
-          const list = on(d), outside = d.slice(0, 7) !== day.slice(0, 7)
+          const list = on(d).filter(i => i.task.repeat !== 'daily'), outside = d.slice(0, 7) !== day.slice(0, 7)
+          const rest = hidden(d, list.slice(0, 3)), dots = hidden(d, list.slice(0, 4))
           return (
             <div key={d} className={cx('relative min-h-16 min-w-0 border-line p-1 md:min-h-28', i % 7 > 0 && 'border-l', i > 6 && 'border-t', outside && 'opacity-40')}>
               {/* The whole square opens the day; items sit above it. */}
-              <button type="button" aria-label={`${fmtFull(d)}, ${list.length} item${list.length === 1 ? '' : 's'}`} onClick={() => openDay(d)} className="absolute inset-0" />
-              <span className={cx('num pointer-events-none relative grid size-7 place-items-center rounded-md text-sm', d === now.date && 'pick')}>{Number(d.slice(8))}</span>
-              <span className="pointer-events-none relative mt-1 flex flex-wrap gap-0.5 md:hidden">{list.slice(0, 4).map(x => <i key={x.id} className={cx('size-1.5 rounded-full', x.is_done ? 'bg-dim/50' : 'bg-ink')} />)}{list.length > 4 && <span className="num text-[11px] leading-none text-dim">+{list.length - 4}</span>}</span>
+              <button type="button" aria-label={`${fmtFull(d)}, ${list.length} starred${dots > 0 ? `, ${dots} more` : ''}`} onClick={() => openDay(d)} className="absolute inset-0" />
+              <span className={cx('num pointer-events-none relative grid size-7 place-items-center rounded-md text-sm', d === now.date && '!rounded-full bg-ink font-bold text-inv')}>{Number(d.slice(8))}</span>
+              <span className="pointer-events-none relative mt-1 flex flex-wrap gap-0.5 md:hidden">{list.slice(0, 4).map(x => <i key={x.id} className={cx('size-1.5 rounded-full', x.is_done ? 'bg-dim/50' : 'bg-ink')} />)}{dots > 0 && <span className="num text-[11px] leading-none text-dim">+{dots}</span>}</span>
               <div className="relative hidden space-y-0.5 md:block">
                 {list.slice(0, 3).map(x => <button key={x.id} type="button" onClick={() => onOpen(x)} className={cx('block w-full truncate rounded border border-line bg-card px-1.5 py-0.5 text-left text-xs', x.is_done && 'text-dim line-through')}>{x.scheduled_time && <span className="num mr-1 text-dim">{x.scheduled_time}</span>}{x.title}</button>)}
-                {list.length > 3 && <span className="pointer-events-none block px-1.5 text-xs text-dim">+{list.length - 3} more</span>}
+                {rest > 0 && <More n={rest} onClick={() => onMore(d)} />}
               </div>
             </div>
           )
@@ -271,7 +306,7 @@ function Calendar({ view, day, now, setDay, openDay, onOpen, active }: CalProps)
         const lit = view === 'day' ? d === day : d === now.date
         return (
           <button key={d} type="button" aria-label={fmtFull(d)} aria-pressed={d === day} onClick={() => (view === 'day' ? setDay(d) : openDay(d))}
-            className={cx('num flex min-h-14 flex-1 flex-col items-center justify-center rounded-lg', lit ? 'pick' : d === now.date && 'outline outline-1 -outline-offset-1 outline-dim')}>
+            className={cx('num flex min-h-14 flex-1 flex-col items-center justify-center rounded-lg', lit ? (d === now.date ? 'bg-ink text-inv' : 'pick') : d === now.date && 'outline outline-1 -outline-offset-1 outline-dim')}>
             <span className="text-[12px] uppercase opacity-70">{fmtWeekday(d)}</span>
             <span className="text-base font-bold">{Number(d.slice(8))}</span>
             <i className={cx('size-1 rounded-full', on(d).length ? 'bg-current' : 'bg-transparent')} />
@@ -280,12 +315,14 @@ function Calendar({ view, day, now, setDay, openDay, onOpen, active }: CalProps)
       })}
     </div>
   )
-  if (view === 'day') return <div>{strip}<HourGrid days={[day]} on={on} now={now} onOpen={onOpen} active={active} /></div>
+  const grid = { on, hidden, now, onOpen, onSlot, onMore, active }
+  if (view === 'day') return <div>{hint}{strip}<HourGrid days={[day]} {...grid} /></div>
   return (
     <>
-      <div className="max-md:hidden">{strip}<HourGrid days={week} on={on} now={now} onOpen={onOpen} active={active} /></div>
+      {hint}
+      <div className="max-md:hidden">{strip}<HourGrid days={week} {...grid} /></div>
       {/* Seven columns do not fit a phone, so the week is a list there. */}
-      <div className="space-y-2 pb-20 md:hidden">
+      <div className="space-y-2 md:hidden">
         {week.map(d => (
           <Card key={d}>
             <button type="button" onClick={() => openDay(d)} className="flex min-h-11 w-full items-center justify-between px-4 text-sm font-semibold">
@@ -293,18 +330,23 @@ function Calendar({ view, day, now, setDay, openDay, onOpen, active }: CalProps)
             </button>
             {on(d).map(i => (
               <div key={i.id} className="flex items-center border-t border-line px-4">
-                <Check label={i.title} checked={i.is_done} onChange={() => toggle(i)} />
+                <Check label={i.title} checked={i.is_done} disabled={!canTick(i.task)} onChange={done => onToggle(i, done)} />
                 <button type="button" onClick={() => onOpen(i)} className={cx('flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm', i.is_done && 'text-dim line-through')}>
-                  <span className="num w-14 shrink-0 text-xs text-dim">{i.scheduled_time ?? 'anytime'}</span><span className="truncate">{i.title}</span></button>
+                  <span className="num w-14 shrink-0 text-xs text-dim">{i.scheduled_time ?? 'all day'}</span><span className="truncate">{i.title}</span></button>
               </div>
             ))}
+            {hidden(d, on(d)) > 0 && <div className="border-t border-line px-3"><More n={hidden(d, on(d))} onClick={() => onMore(d)} /></div>}
           </Card>
         ))}
       </div>
     </>
   )
 }
-function HourGrid({ days, on, now, onOpen, active }: { days: string[]; on: (d: string) => PlannerItem[]; now: { date: string; min: number }; onOpen: (i: PlannerItem) => void; active: boolean }) {
+type GridProps = {
+  days: string[]; on: (d: string) => CalItem[]; hidden: (d: string, drawn: readonly CalItem[]) => number; now: { date: string; min: number }
+  onOpen: (i: CalItem) => void; onSlot: (date: string, time?: string) => void; onMore: (d: string) => void; active: boolean
+}
+function HourGrid({ days, on, hidden, now, onOpen, onSlot, onMore, active }: GridProps) {
   const grid = useRef<HTMLDivElement>(null)
   const startMin = useRef(now.min)
   useEffect(() => {
@@ -317,22 +359,33 @@ function HourGrid({ days, on, now, onOpen, active }: { days: string[]; on: (d: s
   return (
     <>
       <div className="grid border-b border-line" style={cols}>
-        <span className="num pt-3 text-[12px] text-dim">anytime</span>
-        {columns(d => (
-          <div className="min-h-11 space-y-1 p-1">
-            {on(d).filter(i => !i.scheduled_time).map(i => (
-              <button key={i.id} type="button" onClick={() => onOpen(i)} className={cx('block min-h-11 w-full rounded-md border border-line bg-card px-2 text-left text-xs md:min-h-7', i.is_done && 'text-dim line-through')}>{i.title}</button>
-            ))}
-          </div>
-        ))}
+        <span className="num pt-3 text-[12px] text-dim">all day</span>
+        {columns(d => {
+          // Three all-day tasks at most, so the hours stay in view.
+          const allDay = on(d).filter(i => !i.scheduled_time).slice(0, 3)
+          const rest = hidden(d, [...allDay, ...on(d).filter(i => i.scheduled_time)])
+          return (
+            <div className="min-h-11 cursor-pointer space-y-1 p-1 pb-3" onClick={e => e.target === e.currentTarget && onSlot(d)}>
+              {allDay.map(i => (
+                <button key={i.id} type="button" onClick={() => onOpen(i)} className={cx('block min-h-11 w-full truncate rounded-md border border-line bg-card px-2 text-left text-xs md:min-h-7', i.is_done && 'text-dim line-through')}>{i.title}</button>
+              ))}
+              {rest > 0 && <More n={rest} onClick={() => onMore(d)} />}
+            </div>
+          )
+        })}
       </div>
-      <div ref={grid} className="h-[calc(100dvh-33rem-env(safe-area-inset-bottom)-env(safe-area-inset-top))] min-h-64 overflow-y-auto overscroll-contain md:h-[calc(100dvh-23rem)]">
+      <div ref={grid} className="h-[calc(100dvh-30rem-env(safe-area-inset-bottom)-env(safe-area-inset-top))] min-h-64 overflow-y-auto overscroll-contain md:h-[calc(100dvh-23rem)]">
         <div className="relative grid" style={{ ...cols, height: 24 * HOUR }}>
           <div className="relative">
             {Array.from({ length: 23 }, (_, h) => <span key={h} className="num absolute -translate-y-1/2 text-[12px] text-dim" style={{ top: (h + 1) * HOUR }}>{(h + 1) % 12 || 12}{h + 1 < 12 ? 'am' : 'pm'}</span>)}
           </div>
           {columns(d => (
-            <div className="absolute inset-0" style={{ background: `repeating-linear-gradient(#0000 0 ${HOUR - 1}px, var(--color-line) ${HOUR - 1}px ${HOUR}px)` }}>
+            <div className="absolute inset-0 cursor-pointer" onClick={e => {
+              // An empty slot starts a task at that half hour.
+              if (e.target !== e.currentTarget) return
+              const min = Math.floor((e.clientY - e.currentTarget.getBoundingClientRect().top) / HOUR * 2) * 30
+              onSlot(d, fromMin(Math.max(0, Math.min(1410, min))))
+            }} style={{ background: `repeating-linear-gradient(#0000 0 ${HOUR - 1}px, var(--color-line) ${HOUR - 1}px ${HOUR}px)` }}>
               {layoutDay(on(d)).map(b => (
                 <button key={b.item.id} type="button" onClick={() => onOpen(b.item)}
                   className={cx('absolute flex flex-col overflow-hidden rounded-md border border-dim/50 bg-soft px-2 py-1 text-left text-xs', b.item.is_done && 'text-dim line-through')}

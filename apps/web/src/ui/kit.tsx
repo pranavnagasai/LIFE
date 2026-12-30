@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { today } from '../domain/dates'
+import { boing } from './motion'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -33,11 +34,13 @@ export const Page = ({ title, right, children }: { title?: ReactNode; right?: Re
     {children}
   </div>
 )
-export function Check({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Check({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  const box = useRef<HTMLSpanElement>(null)
   return (
-    <button type="button" role="checkbox" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className="-ml-3 grid size-11 shrink-0 place-items-center">
-      <span className={cx('grid size-5 place-items-center rounded border text-xs font-bold leading-none', checked ? 'border-ink bg-ink text-inv' : 'border-dim/50')}>
+    <button type="button" role="checkbox" aria-checked={checked} aria-label={label} disabled={disabled}
+      onClick={() => { if (!checked) boing(box.current!); onChange(!checked) }}
+      className="-ml-3 grid size-11 shrink-0 place-items-center disabled:opacity-30">
+      <span ref={box} className={cx('grid size-5 place-items-center rounded-md border text-xs font-bold leading-none', checked ? 'border-ink bg-ink text-inv' : 'border-dim')}>
         {checked && '✕'}
       </span>
     </button>

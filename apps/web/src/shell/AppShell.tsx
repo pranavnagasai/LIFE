@@ -120,7 +120,7 @@ function Main() {
 
       <main className="min-h-dvh pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] md:min-h-0 md:pb-8">
         {visited.has('routine') && <div hidden={key !== 'routine'}><Routine active={key === 'routine'} /></div>}
-        {visited.has('planner') && <div hidden={key !== 'planner'}><Planner active={key === 'planner'} tab={subs.day === 'routine' ? 'list' : subs.day as 'list' | 'calendar' | 'notes'} /></div>}
+        {visited.has('planner') && <div hidden={key !== 'planner'}><Planner active={key === 'planner'} tab={subs.day === 'routine' ? 'list' : subs.day as 'list' | 'calendar' | 'notes'} openList={() => setSub('day', 'list')} /></div>}
         {visited.has('money') && <div hidden={key !== 'money'}><Expenses active={key === 'money'} tab={subs.money as 'overview'} setTab={t => setSub('money', t)} /></div>}
         {visited.has('finances') && <div hidden={key !== 'finances'}><Finances active={key === 'finances'} tab={subs.finances as 'all'} /></div>}
       </main>
