@@ -68,7 +68,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
   const [saved, setSaved] = useState<Saved>(() => stored(cols))
   const [drag, setDrag] = useState<{ id: string; boxes: Placed[] } | null>(null)
   const [naming, setNaming] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string>('main')
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const board = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => setSaved(stored(cols)), [cols])
   useFlip(board, a.bouncing)
@@ -88,7 +88,8 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
   const all: Group[] = [{ id: 'main', name: 'Main', tasks: [] as Task[] }, ...groups.map(g => ({ id: g.id, name: g.name, tasks: [] as Task[] }))]
   for (const t of tasks) (all.find(g => g.id === t.group) ?? all[0]!).tasks.push(t)
   for (const g of all) g.tasks = sortTasks(g.tasks, a.held)
-  const layout = arrange(all.map(g => ({ id: g.id, rows: clamp(g.tasks.length, 1, SHOWN) })), saved, cols, columns)
+  const layout = settle(arrange(all.map(g => ({ id: g.id, rows: clamp(g.tasks.length, 1, SHOWN) })), saved, cols, columns)
+    .map(b => collapsed.has(b.id) ? { ...b, h: 2 } : b))
   const boxes = drag?.boxes ?? layout
   const opened = !arranging && all.find(g => g.id === zoom)
   const left = (g: Group) => g.tasks.filter(t => !t.done).length
@@ -114,10 +115,6 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
   const resize = (id: string, dw: number, dh: number) => {
     const next = layout.map(b => (b.id === id ? { ...b, w: clamp(b.w + dw, 1, cols), h: clamp(b.h + dh, MIN_H, MAX_H), x: Math.min(b.x, cols - clamp(b.w + dw, 1, cols)) } : b))
     lock(settle(next, id), id)
-  }
-  const move = (id: string, dx: number, dy: number) => {
-    const next = layout.map(b => b.id === id ? { ...b, x: clamp(b.x + dx, 0, cols - b.w), y: Math.max(0, b.y + dy) } : b)
-    lock(settle(next, id))
   }
   function press(e: Press, id: string, sizing: boolean) {
     const hit = e.target as HTMLElement
@@ -189,10 +186,11 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = g.name; e.currentTarget.blur() } }}
                     onBlur={e => { const v = e.target.value.trim(); setNaming(null); if (v && v !== g.name) void update('task_groups', g.id, { name: v }) }} />
                 ) : (
-                  <Tag n={n} label={slim && !arranging ? `Open ${g.name}` : undefined} onClick={arranging ? () => setSelected(g.id) : () => setZoom(g.id)}><span className="truncate">{g.name}</span>{slim && !arranging && <ExpandIcon className="size-3.5 shrink-0" />}</Tag>
+                  <Tag n={n} label={slim && !arranging ? `Open ${g.name}` : undefined} onClick={arranging ? undefined : () => setZoom(g.id)}><span className="truncate">{g.name}</span>{slim && !arranging && <ExpandIcon className="size-3.5 shrink-0" />}</Tag>
                 )}
                 {!slim && !arranging && <span className="num text-xs whitespace-nowrap text-dim">{left(g)} left</span>}
                 <span className="flex-1" />
+                {!arranging && <button type="button" aria-label={`${collapsed.has(g.id) ? 'Expand' : 'Collapse'} ${g.name}`} aria-expanded={!collapsed.has(g.id)} onPointerDown={e => e.stopPropagation()} onClick={() => setCollapsed(old => { const next = new Set(old); next.has(g.id) ? next.delete(g.id) : next.add(g.id); return next })} className="grid size-9 shrink-0 place-items-center rounded-lg border border-ink/25 bg-ink/10 text-sm">{collapsed.has(g.id) ? '+' : '−'}</button>}
                 {arranging ? g.id !== 'main' && naming !== g.id && <>
                   <button type="button" onClick={() => setNaming(g.id)} className="min-h-9 rounded-lg border border-ink/25 bg-ink/10 px-2 text-xs">Rename</button>
                   <button type="button" aria-label={`Delete group ${g.name}`} onClick={() => void drop(g)} className={icon}>✕</button>
@@ -203,10 +201,10 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
                 </>}
               </div>
               {/* A tile with more tasks than room scrolls inside itself. */}
-              <ul data-flip-root className={cx('grid min-h-0 flex-1 content-start gap-x-4 overflow-y-auto [scrollbar-width:thin]', arranging && 'pointer-events-none opacity-60')} style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
+              {!collapsed.has(g.id) && <ul data-flip-root className={cx('grid min-h-0 flex-1 content-start gap-x-4 overflow-y-auto [scrollbar-width:thin]', arranging && 'pointer-events-none opacity-60')} style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
                 {g.tasks.map(t => <TaskRow key={t.key} task={t} {...a} />)}
                 {!g.tasks.length && <li className="flex min-h-11 items-center px-1 text-xs text-dim">Nothing for today.</li>}
-              </ul>
+              </ul>}
               {arranging && <button type="button" data-grip aria-label={`Resize ${g.name}. Arrow keys also work.`}
                 onPointerDown={e => { e.stopPropagation(); press(e, g.id, true) }}
                 onKeyDown={e => {
@@ -220,14 +218,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
       </div>
       {arranging && <div className="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" onClick={async () => setNaming(await create('task_groups', { name: `Group ${groups.length + 1}` }))} className="min-h-10 rounded-full border border-ink/30 bg-ink/10 px-3.5 text-sm">+ New group</button>
-        <span className="w-full text-xs text-dim">Adjust {all.find(g => g.id === selected)?.name ?? 'group'} with buttons:</span>
-        <div className="grid grid-cols-4 gap-1" aria-label="Move selected group">
-          {([['←', -1, 0], ['↑', 0, -1], ['↓', 0, 1], ['→', 1, 0]] as const).map(([label, dx, dy]) => <button key={label} type="button" aria-label={`Move ${selected} ${label}`} onClick={() => move(selected, dx, dy)} className="min-h-11 min-w-11 rounded-lg border border-ink/25 bg-ink/10 text-lg">{label}</button>)}
-        </div>
-        <div className="flex flex-wrap gap-1" aria-label="Resize selected group">
-          {([['Width −', -1, 0], ['Width +', 1, 0], ['Height −', 0, -1], ['Height +', 0, 1]] as const).map(([label, dw, dh]) => <button key={label} type="button" onClick={() => resize(selected, dw, dh)} className="min-h-11 rounded-lg border border-ink/25 bg-ink/10 px-2.5 text-sm">{label}</button>)}
-        </div>
-        <span className="text-xs text-dim">Tap a group name to select it. Drag and corner resize are also available.</span>
+        <span className="text-xs text-dim">Drag a title bar to move. Pull a corner to resize.</span>
       </div>}
     </>
   )
