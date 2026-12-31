@@ -190,7 +190,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
                 )}
                 {!slim && !arranging && <span className="num text-xs whitespace-nowrap text-dim">{left(g)} left</span>}
                 <span className="flex-1" />
-                {!arranging && <button type="button" aria-label={`${collapsed.has(g.id) ? 'Expand' : 'Collapse'} ${g.name}`} aria-expanded={!collapsed.has(g.id)} onPointerDown={e => e.stopPropagation()} onClick={() => setCollapsed(old => { const next = new Set(old); next.has(g.id) ? next.delete(g.id) : next.add(g.id); return next })} className="grid size-9 shrink-0 place-items-center rounded-lg border border-ink/25 bg-ink/10 text-sm">{collapsed.has(g.id) ? '+' : '−'}</button>}
+                {!arranging && <button type="button" aria-label={`${collapsed.has(g.id) ? 'Expand' : 'Collapse'} ${g.name}`} aria-expanded={!collapsed.has(g.id)} onPointerDown={e => e.stopPropagation()} onClick={() => setCollapsed(old => { const next = new Set(old); next.has(g.id) ? next.delete(g.id) : next.add(g.id); return next })} className="grid size-8 shrink-0 place-items-center text-dim"><span aria-hidden className={cx('text-lg leading-none transition-transform', !collapsed.has(g.id) && 'rotate-90')}>›</span></button>}
                 {arranging ? g.id !== 'main' && naming !== g.id && <>
                   <button type="button" onClick={() => setNaming(g.id)} className="min-h-9 rounded-lg border border-ink/25 bg-ink/10 px-2 text-xs">Rename</button>
                   <button type="button" aria-label={`Delete group ${g.name}`} onClick={() => void drop(g)} className={icon}>✕</button>
