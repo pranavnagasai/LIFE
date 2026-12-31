@@ -8,7 +8,7 @@ import { addDays, addMonths, fmtDay, fmtDuration, fmtFull, fmtMonth, fmtTime, fm
 import { parseQuickAdd, splitDump, type Parsed } from '../domain/quickAdd'
 import { dayTasks, fromItem, onCalendar, sortTasks, todayTasks, type Task } from '../domain/tasks'
 import { useAddAction } from '../shell/addAction'
-import { BookmarkIcon, RepeatIcon } from '../shell/icons'
+import { BookmarkIcon, PlusIcon, RepeatIcon } from '../shell/icons'
 import { Button, Card, Check, cx, inputClass, Page, Segmented, Sheet, showToast, useNow } from '../ui/kit'
 import { canTick, setDone } from './tasks/actions'
 import { Board, TaskRow, type RowActions } from './tasks/Board'
@@ -129,7 +129,7 @@ function DayList({ date, tasks, groups, onAdd, onClose, ...a }: RowActions & { d
         return !!list.length && (
           <section key={g.id ?? 'main'}>
             <h3 className="text-xs font-semibold text-dim">{g.name}</h3>
-            <ul className="divide-y divide-line">{list.map(t => <TaskRow key={t.key} task={t} {...a} />)}</ul>
+            <ul className="divide-y divide-line">{list.map(t => <TaskRow key={t.key} task={t} full {...a} />)}</ul>
           </section>
         )
       })}
@@ -139,9 +139,9 @@ function DayList({ date, tasks, groups, onAdd, onClose, ...a }: RowActions & { d
   )
 }
 
-/** A card that is only its title until tapped. */
+/** A card that can be folded to its title. */
 function Drop({ title, note, children }: { title: string; note: React.ReactNode; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   return (
     <Card>
       <h2>
@@ -220,36 +220,48 @@ function ItemRow({ item, onEdit, showDate, doneAt }: { item: PlannerItem; onEdit
     </li>
   )
 }
+/** Empty your mind in one go: a line each, checked once, then they are tasks. */
 function BrainDump() {
+  const [open, setOpen] = useState(false)
+  // Kept when the popup is closed, so half a list is not lost.
   const [text, setText] = useState('')
   const [rows, setRows] = useState<{ on: boolean; text: string }[] | null>(null)
+  const close = () => { setOpen(false); setRows(null) }
+  async function add() {
+    const picked = rows!.filter(r => r.on && r.text.trim())
+    for (const r of picked) await create('planner_items', toDraft(parseQuickAdd(r.text)))
+    close()
+    setText('')
+    showToast({ text: `${picked.length} added` })
+  }
   return (
-    <Card className="self-start p-4">
-      <h2 className="text-sm font-semibold">Clear your head</h2>
-      <p className="mt-1 text-xs text-dim">One thing per line. Anything with a date or time lands in your plan.</p>
-      <textarea rows={6} aria-label="Brain dump" className={cx(inputClass, 'my-3 py-2')} value={text} onChange={e => setText(e.target.value)} placeholder={'dentist tue 4pm\ngym tomorrow 7am\nbuy groceries'} />
-      <Button kind="primary" className="w-full" disabled={!text.trim()} onClick={() => setRows(splitDump(text).map(t => ({ on: true, text: t })))}>Sort it</Button>
-      {rows && (
-        <Sheet title="Check before adding" onClose={() => setRows(null)}>
-          <ul className="divide-y divide-line">
-            {rows.map((r, i) => {
-              const set = (p: Partial<typeof r>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...p } : x)))
-              return (
-                <li key={i} className="flex items-start py-2">
-                  <Check label={`Include ${r.text}`} checked={r.on} onChange={on => set({ on })} />
-                  <div className="flex-1"><input aria-label="Item text" className={inputClass} value={r.text} onChange={e => set({ text: e.target.value })} />
-                    <p className="pt-1 text-xs text-dim">{describe(toDraft(parseQuickAdd(r.text)))}</p></div>
-                </li>
-              )
-            })}
-          </ul>
-          <Button kind="primary" className="w-full" onClick={async () => {
-            const add = rows.filter(r => r.on && r.text.trim())
-            for (const r of add) await create('planner_items', toDraft(parseQuickAdd(r.text)))
-            setRows(null)
-            setText('')
-            showToast({ text: `${add.length} added` })
-          }}>Add {rows.filter(r => r.on).length} items</Button>
+    <Card>
+      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-sm font-semibold">
+        <span className="flex-1">Clear your head</span><PlusIcon />
+      </button>
+      {open && (
+        <Sheet title={rows ? 'Check before adding' : 'Clear your head'} onClose={close}>
+          {rows ? <>
+            <ul className="divide-y divide-line">
+              {rows.map((r, i) => {
+                const set = (p: Partial<typeof r>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...p } : x)))
+                return (
+                  <li key={i} className="flex items-start py-2">
+                    <Check label={`Include ${r.text}`} checked={r.on} onChange={on => set({ on })} />
+                    <div className="flex-1"><input aria-label="Item text" className={inputClass} value={r.text} onChange={e => set({ text: e.target.value })} />
+                      <p className="pt-1 text-xs text-dim">{describe(toDraft(parseQuickAdd(r.text)))}</p></div>
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="flex gap-2"><Button onClick={() => setRows(null)}>Back</Button>
+              <Button kind="primary" className="flex-1" onClick={() => void add()}>Add {rows.filter(r => r.on).length} items</Button></div>
+          </> : <>
+            <p className="text-xs text-dim">One thing per line. Anything with a date or time lands in your plan.</p>
+            <textarea rows={6} aria-label="Brain dump" className={cx(inputClass, 'py-2')} value={text} onChange={e => setText(e.target.value)} placeholder={'dentist tue 4pm\ngym tomorrow 7am\nbuy groceries'} />
+            <div className="flex gap-2"><Button onClick={close}>Close</Button>
+              <Button kind="primary" className="flex-1" disabled={!text.trim()} onClick={() => setRows(splitDump(text).map(t => ({ on: true, text: t })))}>Sort it</Button></div>
+          </>}
         </Sheet>
       )}
     </Card>

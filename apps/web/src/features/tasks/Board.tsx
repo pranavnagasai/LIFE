@@ -4,8 +4,8 @@ import type { TaskGroup } from '../../data/db'
 import { create, remove, restore, update } from '../../data/repo'
 import { fmtDay, fmtTime } from '../../domain/dates'
 import { sortTasks, type Task } from '../../domain/tasks'
-import { arrange, clamp, GAP, MAX_H, MIN_H, rowsFit, settle, UNIT, type Placed, type Saved } from '../../domain/tiles'
-import { BookmarkIcon, ExpandIcon, PlusIcon, RepeatIcon, StarIcon } from '../../shell/icons'
+import { arrange, clamp, columnsIn, GAP, MAX_H, MIN_H, rowsFit, settle, SHOWN, UNIT, type Placed, type Saved } from '../../domain/tiles'
+import { BookmarkIcon, EditIcon, ExpandIcon, PlusIcon, RepeatIcon, StarIcon } from '../../shell/icons'
 import { Check, cx, showToast } from '../../ui/kit'
 import { useFlip } from '../../ui/motion'
 import { canTick } from './actions'
@@ -43,12 +43,17 @@ const stored = (cols: number): Saved => {
 export function TaskRow({ task: t, full, ...a }: RowActions & { task: Task; full?: boolean }) {
   const late = !t.repeat && !t.done && t.day && t.day < a.today
   const when = late ? fmtDay(t.day!) : t.time && fmtTime(t.time)
+  // In a tile the pencil takes the time's place while pointed at, so the words keep their room.
+  const aside = !full && 'group-focus-within/row:hidden group-hover/row:hidden'
   return (
-    <li data-flip={t.key} className={cx('flex min-h-11 min-w-0 items-center gap-1.5 transition-colors duration-200', a.lit === t.key && 'rounded-lg bg-ink/15 ring-1 ring-ink/60 ring-inset')}>
+    <li data-flip={t.key} className={cx('group/row flex min-h-11 min-w-0 items-center gap-1.5 transition-colors duration-200', a.lit === t.key && 'rounded-lg bg-ink/15 ring-1 ring-ink/60 ring-inset')}>
       <span className="ml-3 flex"><Check label={t.title} checked={t.done} disabled={!canTick(t)} onChange={done => a.tick(t, done)} /></span>
-      <button type="button" onClick={() => a.edit(t)} className={cx('min-h-11 min-w-0 flex-1 truncate text-left text-sm', t.done && 'text-dim line-through')}>{t.title}</button>
-      {when && <span className="num shrink-0 text-xs text-dim">{when}</span>}
+      {/* Tapping the words finishes it, the same as its box. Editing is the pencil. */}
+      <button type="button" onClick={e => e.currentTarget.parentElement!.querySelector<HTMLButtonElement>('[role=checkbox]')!.click()} className={cx('min-h-11 min-w-0 flex-1 truncate text-left text-sm', t.done && 'text-dim line-through')}>{t.title}</button>
+      {when && <span className={cx('num shrink-0 text-xs text-dim', aside)}>{when}</span>}
       {t.repeat && <span title={`Repeats ${t.repeat}`} className="flex shrink-0 items-center gap-1 text-xs text-dim"><RepeatIcon className="size-3.5" />{full && t.repeat}</span>}
+      <button type="button" aria-label={`Edit ${t.title}`} title="Edit" onClick={() => a.edit(t)}
+        className={cx('h-11 w-8 shrink-0 place-items-center text-dim hover:text-ink', full ? 'grid' : 'hidden group-focus-within/row:grid group-hover/row:grid')}><EditIcon /></button>
       {!t.group && <button type="button" aria-pressed={t.important} aria-label={`Important: ${t.title}`} title="Important: shows on the calendar" onClick={() => a.star(t)}
         className={cx('grid h-11 w-8 shrink-0 place-items-center', t.important ? 'text-ink' : 'text-dim/70')}><StarIcon filled={t.important} /></button>}
       {full && !t.repeat && <button type="button" aria-pressed={t.saved} aria-label={`Keep ${t.title}`} title="Keep: not erased once done" onClick={() => a.keep(t)}
@@ -61,16 +66,28 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
   const cols = useCols()
   const [zoom, setZoom] = useState<string | null>(null)
   const [saved, setSaved] = useState<Saved>(() => stored(cols))
-  const [drag, setDrag] = useState<{ id: string; boxes: Placed[] } | null>(null)
+  const [drag, setDrag] = useState<{ id: string; boxes: Placed[]; sizing: boolean } | null>(null)
   const [naming, setNaming] = useState<string | null>(null)
   const board = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => setSaved(stored(cols)), [cols])
   useFlip(board, a.bouncing)
+  // The board's width decides how many columns of tasks each tile has room for.
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = board.current
+    if (!el) return
+    const measure = () => { if (el.clientWidth) setWidth(el.clientWidth) }
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [zoom, arranging])
+  const columns = (w: number) => columnsIn((w * (width + GAP)) / cols - GAP)
 
   const all: Group[] = [{ id: 'main', name: 'Main', tasks: [] as Task[] }, ...groups.map(g => ({ id: g.id, name: g.name, tasks: [] as Task[] }))]
   for (const t of tasks) (all.find(g => g.id === t.group) ?? all[0]!).tasks.push(t)
   for (const g of all) g.tasks = sortTasks(g.tasks, a.held)
-  const layout = arrange(all.map(g => ({ id: g.id, rows: Math.max(1, g.tasks.length) })), saved, cols)
+  const layout = arrange(all.map(g => ({ id: g.id, rows: clamp(g.tasks.length, 1, SHOWN) })), saved, cols, columns)
   const boxes = drag?.boxes ?? layout
   const opened = !arranging && all.find(g => g.id === zoom)
   const left = (g: Group) => g.tasks.filter(t => !t.done).length
@@ -111,7 +128,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
         ? { ...from, w: clamp(Math.round(from.w + dx / col), 1, cols - from.x), h: clamp(Math.round(from.h + dy / row), MIN_H, MAX_H) }
         : { ...from, x: clamp(Math.round(from.x + dx / col), 0, cols - from.w), y: Math.max(0, Math.round(from.y + dy / row)) }
       latest = settle(layout.map(b => (b.id === id ? next : b)), id)
-      setDrag({ id, boxes: latest })
+      setDrag({ id, boxes: latest, sizing })
     }
     const up = () => {
       removeEventListener('pointermove', move)
@@ -152,8 +169,10 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
       <div ref={board} className="relative transition-[height] duration-200" style={{ height }}>
         {all.map((g, n) => {
           const b = boxes.find(b => b.id === g.id)!
-          const across = cols > 2 ? b.w : 1, fit = rowsFit(b.h) * across
-          const shown = g.tasks.length > fit ? g.tasks.slice(0, Math.max(0, fit - across)) : g.tasks
+          const across = columns(b.w)
+          // Every row holds tasks, so even the smallest tile shows one. What is left over is counted in its title bar.
+          const sized = !!saved[g.id]?.h || (drag?.id === g.id && drag.sizing)
+          const shown = g.tasks.slice(0, Math.min(rowsFit(b.h) * across, sized ? Infinity : SHOWN)), more = g.tasks.length - shown.length
           const slim = cols === 2 && b.w === 1
           return (
             <section key={g.id} aria-label={g.name} onPointerDown={e => press(e, g.id, false)}
@@ -168,7 +187,9 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
                 ) : (
                   <Tag n={n} label={slim && !arranging ? `Open ${g.name}` : undefined} onClick={arranging ? undefined : () => setZoom(g.id)}><span className="truncate">{g.name}</span>{slim && !arranging && <ExpandIcon className="size-3.5 shrink-0" />}</Tag>
                 )}
-                {!slim && !arranging && <span className="num text-xs whitespace-nowrap text-dim">{left(g)} left</span>}
+                {more > 0 && !(slim && arranging) ? (
+                  <button type="button" onClick={() => setZoom(g.id)} disabled={arranging} className="num min-h-9 shrink-0 px-1 text-xs whitespace-nowrap text-ink">+{more}{!slim && ' more'}</button>
+                ) : !slim && !arranging && <span className="num text-xs whitespace-nowrap text-dim">{left(g)} left</span>}
                 <span className="flex-1" />
                 {arranging ? g.id !== 'main' && naming !== g.id && <>
                   <button type="button" onClick={() => setNaming(g.id)} className="min-h-9 rounded-lg border border-ink/25 bg-ink/10 px-2 text-xs">Rename</button>
@@ -181,7 +202,6 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
               </div>
               <ul data-flip-root className={cx('grid gap-x-4', arranging && 'pointer-events-none opacity-60')} style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
                 {shown.map(t => <TaskRow key={t.key} task={t} {...a} />)}
-                {shown.length < g.tasks.length && <li><button type="button" onClick={() => setZoom(g.id)} className="min-h-11 pl-8 text-xs text-dim">+{g.tasks.length - shown.length} more</button></li>}
                 {!g.tasks.length && <li className="flex min-h-11 items-center px-1 text-xs text-dim">Nothing for today.</li>}
               </ul>
               {arranging && <button type="button" data-grip aria-label={`Resize ${g.name}. Arrow keys also work.`}

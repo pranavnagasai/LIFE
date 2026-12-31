@@ -91,7 +91,8 @@ function Main() {
 
   return (
     <>
-      <header className="glass sticky top-0 z-10 pt-[env(safe-area-inset-top)]">
+      {/* The top row scrolls away with the page; only the line of sub-tabs stays, to leave more room. */}
+      <header className="glass pt-[env(safe-area-inset-top)]">
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-3 px-4 md:grid-cols-[1fr_auto_1fr] md:px-6">
           <span className="text-base font-bold tracking-tight">LIFE</span>
           <nav aria-label="Sections" className="hidden rounded-full p-1 md:flex">
@@ -106,6 +107,10 @@ function Main() {
             <SyncButton />
           </div>
         </div>
+      </header>
+      {/* Covers the phone's status bar, so nothing shows behind the clock once the page has moved. */}
+      <div aria-hidden className="glass fixed inset-x-0 top-0 z-20 h-[env(safe-area-inset-top)]" />
+      <div className="glass sticky top-[env(safe-area-inset-top)] z-10">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 md:px-6">
           <div role="tablist" aria-label={section.label} className="-mx-1 flex overflow-x-auto [scrollbar-width:none]">
             {section.subs.map(([k, label]) => (
@@ -116,7 +121,7 @@ function Main() {
           </div>
           <span className="shrink-0 text-xs text-dim max-md:hidden">{fmtFull(date)}</span>
         </div>
-      </header>
+      </div>
 
       <main className="min-h-dvh pt-2 pb-[calc(6rem+env(safe-area-inset-bottom))] md:min-h-0 md:pb-8">
         {visited.has('routine') && <div hidden={key !== 'routine'}><Routine active={key === 'routine'} /></div>}

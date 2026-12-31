@@ -7,6 +7,10 @@ export type Saved = Record<string, { x: number; y: number; w: number; h: number 
 // One step down is one task row (UNIT + GAP = ROW), so a tile ends just below its last task.
 export const UNIT = 36, GAP = 8, ROW = 44, HEAD = 62, MIN_H = 3, MAX_H = 16
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+/** The most tasks a group shows until you give it a size of your own. */
+export const SHOWN = 5
+/** Task columns that fit side by side in a tile this many pixels wide. */
+export const columnsIn = (width: number) => Math.max(1, Math.floor(width / 240))
 export const heightFor = (rows: number, across: number) => clamp(Math.ceil((HEAD + Math.ceil(rows / across) * ROW + GAP) / (UNIT + GAP)), MIN_H, MAX_H)
 /** How many task rows fit in a tile `h` cells tall. */
 export const rowsFit = (h: number) => Math.max(1, Math.floor((h * (UNIT + GAP) - GAP - HEAD) / ROW))
@@ -25,9 +29,8 @@ export function settle(boxes: readonly Placed[], held?: string): Placed[] {
 }
 
 /** Remembered places first; new groups go into the highest free spot. */
-export function arrange(groups: readonly { id: string; rows: number }[], saved: Saved, cols: number): Placed[] {
+export function arrange(groups: readonly { id: string; rows: number }[], saved: Saved, cols: number, across: (w: number) => number = w => (cols > 2 ? w : 1)): Placed[] {
   const placed: Placed[] = [], fresh: { id: string; rows: number }[] = []
-  const across = (w: number) => (cols > 2 ? w : 1)
   for (const g of groups) {
     const s = saved[g.id]
     if (!s) { fresh.push(g); continue }

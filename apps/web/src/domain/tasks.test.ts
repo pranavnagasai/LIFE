@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PlannerItem, Routine, RoutineLog } from '../data/db'
 import { dayTasks, endTime, minutesBetween, nextDates, occursOn, onCalendar, sortTasks, todayTasks } from './tasks'
-import { arrange, heightFor, rowsFit, settle } from './tiles'
+import { arrange, columnsIn, heightFor, rowsFit, settle } from './tiles'
 
 const item = (id: string, p: Partial<PlannerItem> = {}): PlannerItem => ({ id, title: id, is_done: false, ...p })
 const routine = (id: string, p: Partial<Routine> = {}): Routine => ({ id, title: id, cadence: 'daily', start_date: '2026-12-01', ...p })
@@ -58,6 +58,10 @@ describe('calendar', () => {
 })
 
 describe('tiles', () => {
+  it('has at least one task showing, and more columns when wider', () => {
+    expect(rowsFit(3)).toBe(1)
+    expect([150, 378, 500, 766].map(columnsIn)).toEqual([1, 1, 2, 3])
+  })
   it('grows with its tasks', () => {
     expect(rowsFit(heightFor(5, 1))).toBeGreaterThanOrEqual(5)
     expect(heightFor(1, 1)).toBe(3)
