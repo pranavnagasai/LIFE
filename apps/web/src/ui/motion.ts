@@ -39,7 +39,9 @@ export function useFlip(ref: RefObject<HTMLElement | null>, bouncing: ReadonlySe
     for (const el of root.querySelectorAll<HTMLElement>('[data-flip]')) {
       const base = (el.closest('[data-flip-root]') ?? root).getBoundingClientRect(), r = el.getBoundingClientRect()
       if (!r.width) continue // hidden
-      const key = el.dataset.flip!, now = { x: r.left - base.left, y: r.top - base.top }, old = at.current.get(key)
+      // Scrolling inside the root is not movement.
+      const scrolled = (el.closest('[data-flip-root]') ?? root).scrollTop
+      const key = el.dataset.flip!, now = { x: r.left - base.left, y: r.top - base.top + scrolled }, old = at.current.get(key)
       seen.set(key, now)
       if (!old && at.current.size) run(el, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], '--ease')
       else if (old && (Math.abs(old.x - now.x) > 1 || Math.abs(old.y - now.y) > 1))

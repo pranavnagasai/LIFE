@@ -7,7 +7,7 @@ export type Saved = Record<string, { x: number; y: number; w: number; h: number 
 // One step down is one task row (UNIT + GAP = ROW), so a tile ends just below its last task.
 export const UNIT = 36, GAP = 8, ROW = 44, HEAD = 62, MIN_H = 3, MAX_H = 16
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
-/** The most tasks a group shows until you give it a size of your own. */
+/** A group grows to show this many tasks. Beyond that it scrolls, unless you make it taller. */
 export const SHOWN = 5
 /** Task columns that fit side by side in a tile this many pixels wide. */
 export const columnsIn = (width: number) => Math.max(1, Math.floor(width / 240))

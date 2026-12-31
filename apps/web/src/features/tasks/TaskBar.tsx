@@ -11,7 +11,7 @@ import { cx, showToast } from '../../ui/kit'
 import { useGrow } from '../../ui/motion'
 import { removeTask } from './actions'
 
-export type Preset = { date?: string; time?: string; group?: string | null; important?: boolean }
+export type Preset = { date?: string; time?: string; group?: string | null }
 export type TaskBarHandle = { open: (task?: Task, preset?: Preset) => void }
 
 /** `date`, `time` and `end` stay undefined until picked, so what is typed ("gym friday 7am") can fill them. */
@@ -19,7 +19,7 @@ type Form = {
   text: string; date?: string | null; time?: string | null; end?: string; repeat: Cadence | null
   group: string | null; important: boolean; saved: boolean; notes: string
 }
-const blank = (p: Preset = {}): Form => ({ text: '', repeat: null, group: p.group ?? null, important: !!p.important, saved: false, notes: '' })
+const blank = (p: Preset = {}): Form => ({ text: '', repeat: null, group: p.group ?? null, important: false, saved: false, notes: '' })
 const formOf = (t: Task): Form => ({
   text: t.title, date: t.day, time: t.time, end: t.time ? endTime(t.time, t.duration) : undefined, repeat: t.repeat,
   group: t.group, important: t.important, saved: t.saved, notes: t.item?.description ?? '',
@@ -27,7 +27,7 @@ const formOf = (t: Task): Form => ({
 /** A repeating task's form shows the day it starts, not the day that was tapped. */
 const firstDay = (t: Task): Task => (t.routine ? { ...t, day: t.routine.start_date ?? t.day } : t)
 
-export function TaskBar({ ref, today, groups, defaultDate, starByDefault }: { ref: Ref<TaskBarHandle>; today: string; groups: TaskGroup[]; defaultDate: string; starByDefault: boolean }) {
+export function TaskBar({ ref, today, groups, defaultDate }: { ref: Ref<TaskBarHandle>; today: string; groups: TaskGroup[]; defaultDate: string }) {
   const [open, setOpenState] = useState(false)
   // Read by the focus handler, which runs before the next render.
   const isOpen = useRef(false)
@@ -45,7 +45,7 @@ export function TaskBar({ ref, today, groups, defaultDate, starByDefault }: { re
   const set = (p: Partial<Form>) => setForm(o => ({ ...o, ...p }))
 
   const reset = (t?: Task, p: Preset = {}) => {
-    const next = t ? formOf(t) : blank({ important: starByDefault, ...p })
+    const next = t ? formOf(t) : blank(p)
     setTask(t)
     setPreset(p)
     setForm(next)
@@ -122,7 +122,7 @@ export function TaskBar({ ref, today, groups, defaultDate, starByDefault }: { re
         if (!!i.saved !== f.saved) await setItemSaved({ ...i, ...v, ...extra, important: f.important, group_id: f.group }, f.saved)
       } else {
         const id = await create('planner_items', { ...v, ...extra, ...(f.saved && { saved: true }), is_done: false })
-        const where = f.important && !f.group && date ? 'calendar and Main' : groupName
+        const where = !f.group && date ? 'calendar and Main' : groupName
         showToast({ text: `Added to ${where} · ${dayName(date)}${time ? ` ${fmtTime(time)}` : ''}`, undo: () => void remove('planner_items', id) })
       }
     }
@@ -173,7 +173,7 @@ export function TaskBar({ ref, today, groups, defaultDate, starByDefault }: { re
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void addGroup() } if (e.key === 'Escape') { e.stopPropagation(); setNewGroup(null) } }}
                 placeholder="Group name" className="min-h-10 w-32 rounded-full border border-ink/60 bg-transparent px-3 text-sm outline-none md:min-h-9" />
             )}
-            <Chip on={f.important} label="Important" title="Important: shows on the calendar" onClick={() => set({ important: !f.important })}><StarIcon filled={f.important} /></Chip>
+            <Chip on={f.important} label="Important" title="Important" onClick={() => set({ important: !f.important })}><StarIcon filled={f.important} /></Chip>
             {!f.repeat && <Chip on={false} open={panel === 'more'} label="More: keep and notes" title="Keep and notes" onClick={() => toggle('more')}>{f.saved && <BookmarkIcon filled />}•••</Chip>}
             <span className="ml-auto flex md:gap-1">
               {task && <Quiet onClick={() => { close(); void removeTask(task) }}>Delete</Quiet>}

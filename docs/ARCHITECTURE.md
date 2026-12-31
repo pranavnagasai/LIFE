@@ -109,7 +109,7 @@ Ids that must match across devices are built, not random: habit logs, goal logs 
 
 - A one-off task is a `planner_items` row. A repeating one is a `routines` row (a habit, so it also has a streak under Routine); each tick is a `routine_logs` row and counts for that whole day, week or month.
 - `task_groups` holds the groups. `group_id` empty means **Main**, and so does the id of a deleted group, so there is no foreign key.
-- `important` is the star. The calendar **draws only starred Main tasks**; the rest of a day is counted as "+N more" (daily repeats are not counted, or every day would show it). Tapping a task there shows it in its list: the List tab for today, a sheet for other days.
+- `important` is the star. The calendar **draws Main tasks** (`calendarTasks`): open before finished, then starred, then one-offs before repeats. Open tasks that are in a group or do not fit are counted as "+N more" (finished ones and daily repeats are not counted). The day strip, all-day row and hours share one scroller, so a scrollbar cannot misalign the columns. Tapping a task there shows it in its list: the List tab for today, a sheet for other days.
 - Where each tile sits is per device: `localStorage` `tiles.3` (wide screens) and `tiles.2` (phones).
 - Motion is one quiet ease everywhere (`--ease`); only finishing a task bounces (`--boing`, `ui/motion.ts`).
 

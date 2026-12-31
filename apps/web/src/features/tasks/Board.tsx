@@ -4,7 +4,7 @@ import type { TaskGroup } from '../../data/db'
 import { create, remove, restore, update } from '../../data/repo'
 import { fmtDay, fmtTime } from '../../domain/dates'
 import { sortTasks, type Task } from '../../domain/tasks'
-import { arrange, clamp, columnsIn, GAP, MAX_H, MIN_H, rowsFit, settle, SHOWN, UNIT, type Placed, type Saved } from '../../domain/tiles'
+import { arrange, clamp, columnsIn, GAP, MAX_H, MIN_H, settle, SHOWN, UNIT, type Placed, type Saved } from '../../domain/tiles'
 import { BookmarkIcon, EditIcon, ExpandIcon, PlusIcon, RepeatIcon, StarIcon } from '../../shell/icons'
 import { Check, cx, showToast } from '../../ui/kit'
 import { useFlip } from '../../ui/motion'
@@ -54,7 +54,7 @@ export function TaskRow({ task: t, full, ...a }: RowActions & { task: Task; full
       {t.repeat && <span title={`Repeats ${t.repeat}`} className="flex shrink-0 items-center gap-1 text-xs text-dim"><RepeatIcon className="size-3.5" />{full && t.repeat}</span>}
       <button type="button" aria-label={`Edit ${t.title}`} title="Edit" onClick={() => a.edit(t)}
         className={cx('h-11 w-8 shrink-0 place-items-center text-dim hover:text-ink', full ? 'grid' : 'hidden group-focus-within/row:grid group-hover/row:grid')}><EditIcon /></button>
-      {!t.group && <button type="button" aria-pressed={t.important} aria-label={`Important: ${t.title}`} title="Important: shows on the calendar" onClick={() => a.star(t)}
+      {!t.group && <button type="button" aria-pressed={t.important} aria-label={`Important: ${t.title}`} title="Important" onClick={() => a.star(t)}
         className={cx('grid h-11 w-8 shrink-0 place-items-center', t.important ? 'text-ink' : 'text-dim/70')}><StarIcon filled={t.important} /></button>}
       {full && !t.repeat && <button type="button" aria-pressed={t.saved} aria-label={`Keep ${t.title}`} title="Keep: not erased once done" onClick={() => a.keep(t)}
         className={cx('grid h-11 w-8 shrink-0 place-items-center', t.saved ? 'text-ink' : 'text-dim/70')}><BookmarkIcon filled={t.saved} /></button>}
@@ -66,7 +66,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
   const cols = useCols()
   const [zoom, setZoom] = useState<string | null>(null)
   const [saved, setSaved] = useState<Saved>(() => stored(cols))
-  const [drag, setDrag] = useState<{ id: string; boxes: Placed[]; sizing: boolean } | null>(null)
+  const [drag, setDrag] = useState<{ id: string; boxes: Placed[] } | null>(null)
   const [naming, setNaming] = useState<string | null>(null)
   const board = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => setSaved(stored(cols)), [cols])
@@ -128,7 +128,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
         ? { ...from, w: clamp(Math.round(from.w + dx / col), 1, cols - from.x), h: clamp(Math.round(from.h + dy / row), MIN_H, MAX_H) }
         : { ...from, x: clamp(Math.round(from.x + dx / col), 0, cols - from.w), y: Math.max(0, Math.round(from.y + dy / row)) }
       latest = settle(layout.map(b => (b.id === id ? next : b)), id)
-      setDrag({ id, boxes: latest, sizing })
+      setDrag({ id, boxes: latest })
     }
     const up = () => {
       removeEventListener('pointermove', move)
@@ -170,16 +170,13 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
         {all.map((g, n) => {
           const b = boxes.find(b => b.id === g.id)!
           const across = columns(b.w)
-          // Every row holds tasks, so even the smallest tile shows one. What is left over is counted in its title bar.
-          const sized = !!saved[g.id]?.h || (drag?.id === g.id && drag.sizing)
-          const shown = g.tasks.slice(0, Math.min(rowsFit(b.h) * across, sized ? Infinity : SHOWN)), more = g.tasks.length - shown.length
           const slim = cols === 2 && b.w === 1
           return (
             <section key={g.id} aria-label={g.name} onPointerDown={e => press(e, g.id, false)}
-              className={cx('absolute overflow-hidden rounded-2xl border bg-card px-2 pt-1.5', arranging ? 'border-dashed border-ink/60 select-none' : 'border-line',
+              className={cx('absolute flex flex-col overflow-hidden rounded-2xl border bg-card px-2 pt-1.5 pb-1', arranging ? 'border-dashed border-ink/60 select-none' : 'border-line',
                 drag?.id === g.id ? 'z-10 bg-soft' : 'transition-all duration-200')}
               style={{ left: `calc(${b.x} * (100% + ${GAP}px) / ${cols})`, width: `calc(${b.w} * (100% + ${GAP}px) / ${cols} - ${GAP}px)`, top: b.y * (UNIT + GAP), height: b.h * (UNIT + GAP) - GAP }}>
-              <div data-grip={arranging || undefined} className={cx('flex h-11 items-center gap-1.5', arranging && 'cursor-grab touch-none')}>
+              <div data-grip={arranging || undefined} className={cx('flex h-11 shrink-0 items-center gap-1.5', arranging && 'cursor-grab touch-none')}>
                 {naming === g.id ? (
                   <input autoFocus aria-label="Group name" defaultValue={g.name} maxLength={40} className="min-h-9 min-w-0 flex-1 rounded-lg border border-ink/50 bg-transparent px-2 text-sm outline-none"
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = g.name; e.currentTarget.blur() } }}
@@ -187,9 +184,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
                 ) : (
                   <Tag n={n} label={slim && !arranging ? `Open ${g.name}` : undefined} onClick={arranging ? undefined : () => setZoom(g.id)}><span className="truncate">{g.name}</span>{slim && !arranging && <ExpandIcon className="size-3.5 shrink-0" />}</Tag>
                 )}
-                {more > 0 && !(slim && arranging) ? (
-                  <button type="button" onClick={() => setZoom(g.id)} disabled={arranging} className="num min-h-9 shrink-0 px-1 text-xs whitespace-nowrap text-ink">+{more}{!slim && ' more'}</button>
-                ) : !slim && !arranging && <span className="num text-xs whitespace-nowrap text-dim">{left(g)} left</span>}
+                {!slim && !arranging && <span className="num text-xs whitespace-nowrap text-dim">{left(g)} left</span>}
                 <span className="flex-1" />
                 {arranging ? g.id !== 'main' && naming !== g.id && <>
                   <button type="button" onClick={() => setNaming(g.id)} className="min-h-9 rounded-lg border border-ink/25 bg-ink/10 px-2 text-xs">Rename</button>
@@ -200,8 +195,9 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
                   <button type="button" aria-label={`Add a task to ${g.name}`} onClick={() => onAdd(target(g))} className={icon}><PlusIcon /></button>
                 </>}
               </div>
-              <ul data-flip-root className={cx('grid gap-x-4', arranging && 'pointer-events-none opacity-60')} style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
-                {shown.map(t => <TaskRow key={t.key} task={t} {...a} />)}
+              {/* A tile with more tasks than room scrolls inside itself. */}
+              <ul data-flip-root className={cx('grid min-h-0 flex-1 content-start gap-x-4 overflow-y-auto [scrollbar-width:thin]', arranging && 'pointer-events-none opacity-60')} style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
+                {g.tasks.map(t => <TaskRow key={t.key} task={t} {...a} />)}
                 {!g.tasks.length && <li className="flex min-h-11 items-center px-1 text-xs text-dim">Nothing for today.</li>}
               </ul>
               {arranging && <button type="button" data-grip aria-label={`Resize ${g.name}. Arrow keys also work.`}

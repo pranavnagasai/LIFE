@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlannerItem, Routine, RoutineLog } from '../data/db'
-import { dayTasks, endTime, minutesBetween, nextDates, occursOn, onCalendar, sortTasks, todayTasks } from './tasks'
+import { calendarTasks, dayTasks, endTime, minutesBetween, nextDates, occursOn, onCalendar, sortTasks, todayTasks } from './tasks'
 import { arrange, columnsIn, heightFor, rowsFit, settle } from './tiles'
 
 const item = (id: string, p: Partial<PlannerItem> = {}): PlannerItem => ({ id, title: id, is_done: false, ...p })
@@ -42,13 +42,20 @@ describe("today's list", () => {
 })
 
 describe('calendar', () => {
-  it('draws only starred Main tasks, and can count everything on a day', () => {
+  it('draws Main tasks, starred or not, and can count everything on a day', () => {
     const all = dayTasks({
       items: [item('star', { important: true, scheduled_date: day }), item('plain', { scheduled_date: day }), item('work', { important: true, group_id: 'g', scheduled_date: day })],
       routines: [routine('daily', { important: true, start_date: day }), routine('quiet')], logs: [], groups: new Set(['g']),
     }, [day, '2026-12-31'])
-    expect(all.filter(onCalendar).map(t => t.key).sort()).toEqual(['daily:2026-12-30', 'daily:2026-12-31', 'star'])
+    expect(all.filter(onCalendar).map(t => t.key).sort()).toEqual(['daily:2026-12-30', 'daily:2026-12-31', 'plain', 'quiet:2026-12-30', 'quiet:2026-12-31', 'star'])
     expect(all.filter(t => t.day === day).map(t => t.id).sort()).toEqual(['daily', 'plain', 'quiet', 'star', 'work'])
+  })
+  it('gives open tasks the room first, one-offs before repeats', () => {
+    const all = dayTasks({
+      items: [item('done', { is_done: true, scheduled_date: day }), item('once', { scheduled_date: day }), item('star', { important: true, scheduled_date: day })],
+      routines: [routine('daily', { start_date: day })], logs: [], groups: none,
+    }, [day])
+    expect(calendarTasks(all).map(t => t.id)).toEqual(['star', 'once', 'daily', 'done'])
   })
   it('works out the end of a block', () => {
     expect(endTime('15:00', null)).toBe('16:00')

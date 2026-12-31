@@ -68,13 +68,19 @@ export function dayTasks({ items, routines, logs, groups }: Data, days: readonly
   const again = live(routines).flatMap(r => days.filter(d => occursOn(startOf(r), r.cadence, d)).map(d => fromRoutine(r, d, done.get(r.id) ?? [], groups)))
   return [...once, ...again].sort(byTime)
 }
-/** The calendar draws only what is starred in Main. The rest of a day is counted as "+N more". */
-export const onCalendar = (t: Task) => t.important && !t.group
+/** The calendar draws Main. Groups, and what does not fit, are counted as "+N more". */
+export const onCalendar = (t: Task) => !t.group
 
 const byTime = (a: Task, b: Task) => (a.time ?? '99').localeCompare(b.time ?? '99') || a.created.localeCompare(b.created) || a.title.localeCompare(b.title)
 /** Finished tasks sink to the bottom. `held` ones stay put for a moment, so the tick can be seen. */
 export const sortTasks = (tasks: readonly Task[], held: ReadonlySet<string> = new Set()) =>
   [...tasks].sort((a, b) => Number(a.done && !held.has(a.key)) - Number(b.done && !held.has(b.key)) || byTime(a, b))
+
+/** What the calendar draws, best first, since a day has little room: open before finished, then starred, then one-offs before repeats. */
+export const calendarTasks = (tasks: readonly Task[], held: ReadonlySet<string> = new Set()) => {
+  const sunk = (t: Task) => Number(t.done && !held.has(t.key))
+  return tasks.filter(onCalendar).sort((a, b) => sunk(a) - sunk(b) || Number(b.important) - Number(a.important) || Number(!!a.repeat) - Number(!!b.repeat) || byTime(a, b))
+}
 
 export const endTime = (from: string, minutes: number | null) => fromMin(Math.min(1439, toMin(from) + (minutes ?? 60)))
 /** An end at or before the start means the usual hour. */

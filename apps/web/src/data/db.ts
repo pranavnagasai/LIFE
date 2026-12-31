@@ -19,7 +19,7 @@ export type PlannerItem = Base & {
   /** Kept for good: finished tasks are otherwise erased the next day. */
   saved?: boolean
   group_id?: string | null
-  /** Starred. Starred Main tasks are the ones the calendar shows. */
+  /** Starred. */
   important?: boolean
 }
 export type Note = Base & { title?: string | null; body_md: string }
