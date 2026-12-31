@@ -119,14 +119,12 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
     // Start moves only from the title bar; its name is a button when browsing normally.
     if (!arranging || (e.pointerType === 'mouse' && e.button !== 0) || hit.closest('input') || (!sizing && !hit.closest('[data-grip]'))) return
     e.preventDefault()
-    const target = e.currentTarget
-    target.setPointerCapture(e.pointerId)
+    const pointerId = e.pointerId
     const col = (board.current!.clientWidth + GAP) / cols, row = UNIT + GAP
     const from = layout.find(b => b.id === id)!, x0 = e.clientX, y0 = e.clientY + window.scrollY
     let latest = layout
-    const move = (ev: Event) => {
-      if (!(ev instanceof PointerEvent)) return
-      if (ev.pointerId !== e.pointerId) return
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
       const dx = ev.clientX - x0, dy = ev.clientY + window.scrollY - y0
       const next = sizing
         ? { ...from, w: clamp(Math.round(from.w + dx / col), 1, cols - from.x), h: clamp(Math.round(from.h + dy / row), MIN_H, MAX_H) }
@@ -134,19 +132,17 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
       latest = settle(layout.map(b => (b.id === id ? next : b)), id)
       setDrag({ id, boxes: latest })
     }
-    const up = (ev: Event) => {
-      if (!(ev instanceof PointerEvent)) return
-      if (ev.pointerId !== e.pointerId) return
-      if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId)
-      target.removeEventListener('pointermove', move)
-      target.removeEventListener('pointerup', up)
-      target.removeEventListener('pointercancel', up)
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       setDrag(null)
       if (latest !== layout) lock(settle(latest), sizing ? id : undefined)
     }
-    target.addEventListener('pointermove', move)
-    target.addEventListener('pointerup', up)
-    target.addEventListener('pointercancel', up)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
   const drop = async (g: Group) => {
     await remove('task_groups', g.id)
@@ -182,7 +178,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
               className={cx('absolute flex flex-col overflow-hidden rounded-2xl border bg-card px-2 pt-1.5 pb-1', arranging ? 'border-dashed border-ink/60 select-none' : 'border-line',
                 drag?.id === g.id ? 'z-10 bg-soft' : 'transition-all duration-200')}
               style={{ left: `calc(${b.x} * (100% + ${GAP}px) / ${cols})`, width: `calc(${b.w} * (100% + ${GAP}px) / ${cols} - ${GAP}px)`, top: b.y * (UNIT + GAP), height: b.h * (UNIT + GAP) - GAP }}>
-              <div data-grip={arranging || undefined} onPointerDown={e => press(e, g.id, false)} className={cx('flex h-11 shrink-0 items-center gap-1.5', arranging && 'cursor-grab touch-none')}>
+              <div data-grip={arranging || undefined} onPointerDown={e => press(e, g.id, false)} style={arranging ? { touchAction: 'none' } : undefined} className={cx('flex h-11 shrink-0 items-center gap-1.5', arranging && 'cursor-grab touch-none')}>
                 {naming === g.id ? (
                   <input autoFocus aria-label="Group name" defaultValue={g.name} maxLength={40} className="min-h-9 min-w-0 flex-1 rounded-lg border border-ink/50 bg-transparent px-2 text-sm outline-none"
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = g.name; e.currentTarget.blur() } }}
@@ -212,7 +208,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
                   const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]
                   if (d) { e.preventDefault(); resize(g.id, ...d) }
                 }}
-                className="absolute right-0 bottom-0 z-10 grid size-14 cursor-nwse-resize touch-none place-items-end p-3"><i className="size-4 rounded-br-md border-r-[3px] border-b-[3px] border-ink" /></button>}
+                style={{ touchAction: 'none' }} className="absolute right-0 bottom-0 z-10 grid size-14 cursor-nwse-resize touch-none place-items-end p-3"><i className="size-4 rounded-br-md border-r-[3px] border-b-[3px] border-ink" /></button>}
             </section>
           )
         })}
