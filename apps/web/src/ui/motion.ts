@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const curve = (name: '--ease' | '--boing') => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'ease'
 const run = (el: Element, frames: Keyframe[], name: '--ease' | '--boing') => {
-  if (!still()) el.animate(frames, { duration: name === '--boing' ? 750 : 200, easing: curve(name) })
+  if (!still()) el.animate(frames, { duration: name === '--boing' ? 450 : 200, easing: curve(name) })
 }
 /** The tick of a finished task. */
 export const boing = (el: Element) => run(el, [{ transform: 'scale(.2)' }, { transform: 'scale(1)' }], '--boing')

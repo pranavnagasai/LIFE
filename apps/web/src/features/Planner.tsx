@@ -71,8 +71,8 @@ export default function Planner({ active, tab, openList }: { active: boolean; ta
     setHeld(new Set(waiting.current))
     setBouncing(EMPTY)
     if (waiting.current.size) settling.current = [
-      setTimeout(() => { setBouncing(new Set(waiting.current)); setHeld(EMPTY); waiting.current.clear() }, 600),
-      setTimeout(() => setBouncing(EMPTY), 1600),
+      setTimeout(() => { setBouncing(new Set(waiting.current)); setHeld(EMPTY); waiting.current.clear() }, 2500),
+      setTimeout(() => setBouncing(EMPTY), 3100),
     ]
     void setDone(t, done)
   }
