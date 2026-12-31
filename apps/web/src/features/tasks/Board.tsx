@@ -115,7 +115,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
     lock(settle(next, id), id)
   }
   function press(e: Press, id: string, sizing: boolean) {
-    if (!arranging || e.button > 0 || (e.target as HTMLElement).closest('input, button:not([data-grip])')) return
+    if (!arranging || (e.pointerType === 'mouse' && e.button > 0) || (e.target as HTMLElement).closest('input, button:not([data-grip])')) return
     // A finger on a tile's body scrolls the page; only its title bar drags.
     if (e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('[data-grip]')) return
     e.preventDefault()
@@ -153,9 +153,8 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
         <div className="mb-2 flex min-h-11 items-center gap-2">
           <button type="button" onClick={() => setZoom(null)} className="min-h-10 rounded-full border border-ink/30 bg-ink/10 px-3.5 text-sm">‹ All groups</button>
           <Tag n={n}>{opened.name}</Tag><span className="num text-xs text-dim">{left(opened)} left</span>
-          <button type="button" onClick={() => onAdd(target(opened))} className="ml-auto min-h-10 rounded-full border border-ink/30 bg-ink/10 px-3.5 text-sm">+ Add here</button>
         </div>
-        <ul className="grid rounded-2xl border border-line bg-card px-3 py-1 lg:grid-cols-2 lg:gap-x-6">
+        <ul className="grid grid-rows-2 rounded-2xl border border-line bg-card px-3 py-1 lg:grid-cols-2 lg:gap-x-6">
           {opened.tasks.map(t => <TaskRow key={t.key} task={t} full {...a} />)}
           {!opened.tasks.length && <li className="flex min-h-11 items-center text-sm text-dim">Nothing here yet.</li>}
         </ul>
