@@ -115,9 +115,9 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
     lock(settle(next, id), id)
   }
   function press(e: Press, id: string, sizing: boolean) {
-    if (!arranging || (e.pointerType === 'mouse' && e.button !== 0) || (e.target as HTMLElement).closest('input, button:not([data-grip])')) return
-    // A finger on a tile's body scrolls the page; only its title bar drags.
-    if (e.pointerType !== 'mouse' && !sizing && !(e.target as HTMLElement).closest('[data-grip]')) return
+    const hit = e.target as HTMLElement
+    // Start moves only from the title bar; its name is a button when browsing normally.
+    if (!arranging || (e.pointerType === 'mouse' && e.button !== 0) || hit.closest('input') || (!sizing && !hit.closest('[data-grip]'))) return
     e.preventDefault()
     const target = e.currentTarget
     target.setPointerCapture(e.pointerId)
@@ -178,7 +178,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
           const across = columns(b.w)
           const slim = cols === 2 && b.w === 1
           return (
-            <section key={g.id} aria-label={g.name} onPointerDown={e => press(e, g.id, false)}
+              <section key={g.id} aria-label={g.name}
               className={cx('absolute flex flex-col overflow-hidden rounded-2xl border bg-card px-2 pt-1.5 pb-1', arranging ? 'border-dashed border-ink/60 select-none' : 'border-line',
                 drag?.id === g.id ? 'z-10 bg-soft' : 'transition-all duration-200')}
               style={{ left: `calc(${b.x} * (100% + ${GAP}px) / ${cols})`, width: `calc(${b.w} * (100% + ${GAP}px) / ${cols} - ${GAP}px)`, top: b.y * (UNIT + GAP), height: b.h * (UNIT + GAP) - GAP }}>
@@ -212,7 +212,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
                   const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]
                   if (d) { e.preventDefault(); resize(g.id, ...d) }
                 }}
-                className="absolute right-0 bottom-0 grid size-11 cursor-nwse-resize touch-none place-items-end p-2.5"><i className="size-3 rounded-br-md border-r-[3px] border-b-[3px] border-ink" /></button>}
+                className="absolute right-0 bottom-0 z-10 grid size-14 cursor-nwse-resize touch-none place-items-end p-3"><i className="size-4 rounded-br-md border-r-[3px] border-b-[3px] border-ink" /></button>}
             </section>
           )
         })}
