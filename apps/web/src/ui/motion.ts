@@ -41,11 +41,16 @@ export function useFlip(ref: RefObject<HTMLElement | null>, bouncing: ReadonlySe
       if (!r.width) continue // hidden
       // Scrolling inside the root is not movement.
       const scrolled = (el.closest('[data-flip-root]') ?? root).scrollTop
-      const key = el.dataset.flip!, now = { x: r.left - base.left, y: r.top - base.top + scrolled }, old = at.current.get(key)
+      // Where the row belongs, not where a move still running has it on screen. Mixing the two makes it jump.
+      const mid = new DOMMatrixReadOnly(getComputedStyle(el).transform)
+      const key = el.dataset.flip!, now = { x: r.left - base.left - mid.m41, y: r.top - base.top + scrolled - mid.m42 }, old = at.current.get(key)
       seen.set(key, now)
       if (!old && at.current.size) run(el, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], '--ease')
-      else if (old && (Math.abs(old.x - now.x) > 1 || Math.abs(old.y - now.y) > 1))
-        run(el, [{ transform: `translate(${old.x - now.x}px, ${old.y - now.y}px)` }, { transform: 'none' }], bouncing.has(key) ? '--boing' : '--ease')
+      else if (old && (Math.abs(old.x - now.x) > 1 || Math.abs(old.y - now.y) > 1)) {
+        // A row already on its way carries on from where it is.
+        el.getAnimations().forEach(a => a.cancel())
+        run(el, [{ transform: `translate(${old.x - now.x + mid.m41}px, ${old.y - now.y + mid.m42}px)` }, { transform: 'none' }], bouncing.has(key) ? '--boing' : '--ease')
+      }
     }
     at.current = seen
   })

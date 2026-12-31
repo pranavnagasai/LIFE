@@ -60,14 +60,20 @@ export default function Planner({ active, tab, openList }: { active: boolean; ta
   const every = data && tab === 'calendar' ? dayTasks(data, range) : []
   const calendar = calendarTasks(every, held).map(toCal)
 
-  const change = (set: typeof setHeld, key: string, on: boolean) => set(o => { const n = new Set(o); if (on) n.add(key); else n.delete(key); return n })
-  // A ticked task stays put for a moment, then drops to the bottom with a bounce.
+  // Ticked tasks stay put until the ticking pauses, then drop to the bottom together with a bounce.
+  // Dropping them one by one would move rows under the finger.
+  const waiting = useRef(new Set<string>())
+  const settling = useRef<ReturnType<typeof setTimeout>[]>([])
   const tick = (t: Task, done: boolean) => {
-    if (done) {
-      change(setHeld, t.key, true)
-      setTimeout(() => { change(setBouncing, t.key, true); change(setHeld, t.key, false) }, 500)
-      setTimeout(() => change(setBouncing, t.key, false), 1500)
-    }
+    settling.current.forEach(clearTimeout)
+    if (done) waiting.current.add(t.key)
+    else waiting.current.delete(t.key)
+    setHeld(new Set(waiting.current))
+    setBouncing(EMPTY)
+    if (waiting.current.size) settling.current = [
+      setTimeout(() => { setBouncing(new Set(waiting.current)); setHeld(EMPTY); waiting.current.clear() }, 600),
+      setTimeout(() => setBouncing(EMPTY), 1600),
+    ]
     void setDone(t, done)
   }
   const star = (t: Task) => void update(t.repeat ? 'routines' : 'planner_items', t.id, { important: !t.important })
@@ -104,7 +110,7 @@ export default function Planner({ active, tab, openList }: { active: boolean; ta
   return (
     <Page title={title} right={tab === 'notes' ? undefined : rightSide}>
       {tab === 'calendar' && <div className="mb-3 md:hidden">{views}</div>}
-      {tab !== 'notes' && <TaskBar ref={bar} today={now.date} groups={data?.named ?? []} defaultDate={tab === 'calendar' ? day : now.date} />}
+      {tab !== 'notes' && <TaskBar ref={bar} popup={tab === 'calendar'} today={now.date} groups={data?.named ?? []} defaultDate={tab === 'calendar' ? day : now.date} />}
       {tab === 'list' && data && <>
         <Board tasks={today} groups={data.named} arranging={arranging} onAdd={group => bar.current?.open(undefined, { group })} {...row} />
         <div className="mt-3 grid items-start gap-3 lg:grid-cols-3"><Saved onEdit={editItem} /><History today={now.date} onEdit={editItem} /><BrainDump /></div>
@@ -172,25 +178,24 @@ function Saved({ onEdit }: { onEdit: (i: PlannerItem) => void }) {
 }
 /** Finished items, newest first, under the day they were finished. */
 function History({ today, onEdit }: { today: string; onEdit: (i: PlannerItem) => void }) {
-  const [days, setDays] = useState(7)
+  const [count, setCount] = useState(5)
   const done = useLiveQuery(async () => (await db.planner_items.toArray())
     .filter(i => i.is_done && !i.deleted_at)
     .map(item => ({ item, at: new Date(item.done_at ?? item.updated_at ?? item.created_at ?? Date.now()) }))
     .sort((a, b) => b.at.getTime() - a.at.getTime()))
   if (!done?.length) return null
-  const from = addDays(today, 1 - days), shown = done.filter(d => iso(d.at) >= from)
+  const shown = done.slice(0, count), doneToday = done.filter(d => iso(d.at) === today).length
   const groups = new Map<string, typeof shown>()
   for (const d of shown) groups.set(iso(d.at), [...(groups.get(iso(d.at)) ?? []), d])
   return (
-    <Drop title="History" note={`${groups.get(today)?.length ?? 0} done today`}>
-      {!shown.length && <p className="px-4 pb-3 text-sm text-dim">Nothing finished in the last {days} days.</p>}
+    <Drop title="History" note={`${doneToday} done today`}>
       {[...groups].map(([d, rows]) => (
         <section key={d}>
           <h3 className="num border-y border-line bg-soft px-4 py-1.5 text-xs text-dim">{d === today ? 'Today' : d === addDays(today, -1) ? 'Yesterday' : fmtFull(d)}</h3>
           <ul className="divide-y divide-line">{rows.map(({ item, at }) => <ItemRow key={item.id} item={item} onEdit={onEdit} doneAt={`${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`} />)}</ul>
         </section>
       ))}
-      {shown.length < done.length && <Button kind="ghost" className="w-full" onClick={() => setDays(days + 30)}>Show older</Button>}
+      {shown.length < done.length && <Button kind="ghost" className="w-full" onClick={() => setCount(count + 5)}>Show older</Button>}
     </Drop>
   )
 }
@@ -363,6 +368,22 @@ type GridProps = {
 }
 function HourGrid({ head, days, on, hidden, now, onOpen, onSlot, onMore, active }: GridProps) {
   const grid = useRef<HTMLDivElement>(null)
+  // The all-day row is folded to two tasks. Opened, it folds again by itself.
+  const [open, setOpen] = useState(false)
+  const allDayRow = useRef<HTMLDivElement>(null)
+  const idle = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const foldSoon = () => { clearTimeout(idle.current); idle.current = setTimeout(() => setOpen(false), 4000) }
+  useEffect(() => {
+    if (!open) return
+    // A finger has already left by the time the row opens.
+    if (!matchMedia('(hover: hover)').matches) foldSoon()
+    // After the click has done its work, so the hours do not move under it.
+    const away = (e: Event) => { if (!allDayRow.current?.contains(e.target as Node)) setTimeout(() => setOpen(false)) }
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('click', away, true)
+    document.addEventListener('keydown', escape)
+    return () => { clearTimeout(idle.current); document.removeEventListener('click', away, true); document.removeEventListener('keydown', escape) }
+  }, [open])
   const startMin = useRef(now.min)
   useEffect(() => {
     if (active) grid.current?.scrollTo(0, Math.max(0, (startMin.current / 60 - 1) * HOUR))
@@ -373,21 +394,28 @@ function HourGrid({ head, days, on, hidden, now, onOpen, onSlot, onMore, active 
   ))
   return (
     // Days, all-day row and hours share one scroller, so a scrollbar cannot push their columns out of line.
-    <div ref={grid} className="h-[calc(100dvh-26rem-env(safe-area-inset-bottom)-env(safe-area-inset-top))] min-h-80 overflow-y-auto overscroll-contain [scrollbar-width:thin] md:h-[calc(100dvh-19rem)]">
+    <div ref={grid} className="h-[calc(100dvh-21rem-env(safe-area-inset-bottom)-env(safe-area-inset-top))] min-h-80 overflow-y-auto overscroll-contain [scrollbar-width:thin] md:h-[calc(100dvh-14rem)]">
       <div className="glass sticky top-0 z-[5]">
       {head}
-      <div className="grid border-b border-line" style={cols}>
-        <span className="num pt-3 text-[12px] text-dim">all day</span>
+      <div ref={allDayRow} style={cols} onPointerEnter={() => clearTimeout(idle.current)}
+        onPointerLeave={() => { if (open) foldSoon() }}
+        className={cx('grid border-b border-line', open ? 'max-h-[calc(100dvh-28rem)] overflow-y-auto [scrollbar-width:none] md:max-h-[calc(100dvh-20rem)]' : 'cursor-pointer')}
+        onClick={() => setOpen(true)}>
+        <button type="button" aria-expanded={open} onClick={e => { e.stopPropagation(); setOpen(!open) }} className="num flex items-start gap-0.5 pt-3 text-left text-[12px] text-dim">
+          all day<span aria-hidden className={cx('transition-transform', open && 'rotate-180')}>▾</span>
+        </button>
         {columns(d => {
-          // Three all-day tasks at most, so the hours stay in view.
-          const allDay = on(d).filter(i => !i.scheduled_time).slice(0, 3)
-          const rest = hidden(d, [...allDay, ...on(d).filter(i => i.scheduled_time)])
+          const untimed = on(d).filter(i => !i.scheduled_time)
+          const allDay = open ? untimed : untimed.slice(0, 2)
+          // Daily repeats folded away are counted too: opening the row shows them.
+          const rest = hidden(d, [...allDay, ...on(d).filter(i => i.scheduled_time)]) + untimed.slice(allDay.length).filter(i => !i.is_done && i.task.repeat === 'daily').length
           return (
-            <div className="min-h-11 cursor-pointer space-y-1 p-1" onClick={e => e.target === e.currentTarget && onSlot(d)}>
+            <div className={cx('min-h-11 space-y-1 p-1', open && 'cursor-pointer')} onClick={e => open && e.target === e.currentTarget && onSlot(d)}>
               {allDay.map(i => (
-                <button key={i.id} type="button" onClick={() => onOpen(i)} className={cx('block min-h-11 w-full truncate rounded-md border border-line bg-card px-2 text-left text-xs md:min-h-7', i.is_done && 'text-dim line-through')}>{i.title}</button>
+                <button key={i.id} type="button" onClick={e => { e.stopPropagation(); onOpen(i) }} className={cx('block min-h-11 w-full truncate rounded-md border border-line bg-card px-2 text-left text-xs md:min-h-7', i.is_done && 'text-dim line-through')}>{i.title}</button>
               ))}
-              {rest > 0 && <More n={rest} onClick={() => onMore(d)} />}
+              {/* Folded, the click falls through to the row and opens it. */}
+              {rest > 0 && <More n={rest} onClick={() => { if (open) onMore(d) }} />}
             </div>
           )
         })}

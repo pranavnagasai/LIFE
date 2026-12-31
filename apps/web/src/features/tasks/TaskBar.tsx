@@ -7,7 +7,7 @@ import { parseQuickAdd } from '../../domain/quickAdd'
 import { endTime, minutesBetween, type Task } from '../../domain/tasks'
 import type { Cadence } from '../../domain/streaks'
 import { BookmarkIcon, CalendarIcon, ClockIcon, PlusIcon, RepeatIcon, StarIcon } from '../../shell/icons'
-import { cx, showToast } from '../../ui/kit'
+import { cx, Sheet, showToast } from '../../ui/kit'
 import { useGrow } from '../../ui/motion'
 import { removeTask } from './actions'
 
@@ -27,7 +27,8 @@ const formOf = (t: Task): Form => ({
 /** A repeating task's form shows the day it starts, not the day that was tapped. */
 const firstDay = (t: Task): Task => (t.routine ? { ...t, day: t.routine.start_date ?? t.day } : t)
 
-export function TaskBar({ ref, today, groups, defaultDate }: { ref: Ref<TaskBarHandle>; today: string; groups: TaskGroup[]; defaultDate: string }) {
+/** `popup`: nothing on the page until opened, then the same form in a dialog. */
+export function TaskBar({ ref, today, groups, defaultDate, popup }: { ref: Ref<TaskBarHandle>; today: string; groups: TaskGroup[]; defaultDate: string; popup?: boolean }) {
   const [open, setOpenState] = useState(false)
   // Read by the focus handler, which runs before the next render.
   const isOpen = useRef(false)
@@ -59,6 +60,7 @@ export function TaskBar({ ref, today, groups, defaultDate }: { ref: Ref<TaskBarH
     open(t, p) {
       reset(t && firstDay(t), p)
       setOpen(true)
+      if (popup) return
       window.scrollTo({ top: 0, behavior: 'smooth' })
       // Editing does not raise the phone keyboard, but Escape still works.
       if (t) requestAnimationFrame(() => box.current?.focus({ preventScroll: true }))
@@ -66,15 +68,22 @@ export function TaskBar({ ref, today, groups, defaultDate }: { ref: Ref<TaskBarH
     },
   }))
 
+  // The dialog is on screen by now (its effect runs first), so the name can take the keyboard.
+  const editing = !!task
+  useEffect(() => {
+    if (popup && open) (editing ? box.current : name.current)?.focus({ preventScroll: true })
+  }, [popup, open, editing])
+
   // Tapping away from an untouched bar folds it again. A half-written task stays open.
   const untouched = !open || (JSON.stringify(f) === start && newGroup === null)
   useEffect(() => {
-    if (!open || !untouched) return
+    // A dialog closes from its backdrop instead.
+    if (popup || !open || !untouched) return
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) close() }
     document.addEventListener('click', away, true)
     document.addEventListener('focusin', away)
     return () => { document.removeEventListener('click', away, true); document.removeEventListener('focusin', away) }
-  }, [open, untouched])
+  }, [popup, open, untouched])
 
   // What will be saved.
   const parsed = !task && f.text.trim() ? parseQuickAdd(f.text) : null
@@ -138,10 +147,10 @@ export function TaskBar({ ref, today, groups, defaultDate }: { ref: Ref<TaskBarH
     setPanel(o => (o === 'time' && time ? null : 'time'))
   }
 
-  return (
+  const form = (
     <form ref={box} tabIndex={-1} aria-label={task ? 'Edit task' : 'New task'} onSubmit={e => { e.preventDefault(); if (!open && !f.text.trim()) { expand(); name.current?.focus() } else void save() }}
       onKeyDown={e => { if (e.key === 'Escape') close() }}
-      className={cx('mb-3 border bg-card p-2 outline-none! transition-[border-radius,border-color] duration-200 focus-within:border-ink/60', open ? 'rounded-3xl border-ink/30' : 'rounded-[2rem] border-ink/20')}>
+      className={cx('border outline-none! transition-[border-radius,border-color] duration-200 focus-within:border-ink/60', popup ? 'rounded-3xl border-ink/30 p-2' : cx('mb-3 bg-card p-2', open ? 'rounded-3xl border-ink/30' : 'rounded-[2rem] border-ink/20'))}>
       <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-x-2">
         <span aria-hidden className="grid place-items-center text-dim"><PlusIcon /></span>
         <input ref={name} aria-label="Task name" enterKeyHint="done" maxLength={300} value={f.text} onFocus={expand} onClick={expand}
@@ -153,7 +162,7 @@ export function TaskBar({ ref, today, groups, defaultDate }: { ref: Ref<TaskBarH
         <button type="submit" className="col-start-4 row-start-1 min-h-10 rounded-full bg-ink px-5 text-sm font-semibold text-inv">{task ? 'Save' : 'Add'}</button>
       </div>
       {open && (
-        <div className="rise space-y-2 pt-2 md:pl-12">
+        <div className={cx('rise space-y-2 pt-2', !popup && 'md:pl-12')}>
           <div className="flex flex-wrap items-center gap-1.5">
             <Chip on={false} open={panel === 'date'} onClick={() => toggle('date')}><CalendarIcon />{dayName(date)}</Chip>
             <Chip on={false} open={panel === 'time'} onClick={openTime}><ClockIcon />{time ? `${fmtTime(time)} – ${fmtTime(end!)}` : 'All day'}</Chip>
@@ -210,6 +219,9 @@ export function TaskBar({ ref, today, groups, defaultDate }: { ref: Ref<TaskBarH
       )}
     </form>
   )
+  if (!popup) return form
+  // A half-written task is not lost to a stray tap outside.
+  return open ? <Sheet title={task ? 'Edit task' : 'New task'} onClose={() => { if (untouched) close() }}>{form}</Sheet> : null
 }
 
 const chip = (on: boolean, open?: boolean) => cx('flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border px-2.5 text-sm whitespace-nowrap md:min-h-9 md:px-3', on ? 'border-ink bg-ink font-semibold text-inv' : cx('bg-ink/10', open ? 'border-ink' : 'border-ink/25'))
