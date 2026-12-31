@@ -115,14 +115,17 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
     lock(settle(next, id), id)
   }
   function press(e: Press, id: string, sizing: boolean) {
-    if (!arranging || (e.pointerType === 'mouse' && e.button > 0) || (e.target as HTMLElement).closest('input, button:not([data-grip])')) return
+    if (!arranging || (e.pointerType === 'mouse' && e.button !== 0) || (e.target as HTMLElement).closest('input, button:not([data-grip])')) return
     // A finger on a tile's body scrolls the page; only its title bar drags.
     if (e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('[data-grip]')) return
     e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
     const col = (board.current!.clientWidth + GAP) / cols, row = UNIT + GAP
     const from = layout.find(b => b.id === id)!, x0 = e.clientX, y0 = e.clientY + window.scrollY
     let latest = layout
-    const move = (ev: PointerEvent) => {
+    const move = (ev: Event) => {
+      if (!(ev instanceof PointerEvent)) return
+      if (ev.pointerId !== e.pointerId) return
       const dx = ev.clientX - x0, dy = ev.clientY + window.scrollY - y0
       const next = sizing
         ? { ...from, w: clamp(Math.round(from.w + dx / col), 1, cols - from.x), h: clamp(Math.round(from.h + dy / row), MIN_H, MAX_H) }
@@ -130,16 +133,19 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
       latest = settle(layout.map(b => (b.id === id ? next : b)), id)
       setDrag({ id, boxes: latest })
     }
-    const up = () => {
-      removeEventListener('pointermove', move)
-      removeEventListener('pointerup', up)
-      removeEventListener('pointercancel', up)
+    const up = (ev: Event) => {
+      if (!(ev instanceof PointerEvent)) return
+      if (ev.pointerId !== e.pointerId) return
+      e.currentTarget.releasePointerCapture(e.pointerId)
+      e.currentTarget.removeEventListener('pointermove', move)
+      e.currentTarget.removeEventListener('pointerup', up)
+      e.currentTarget.removeEventListener('pointercancel', up)
       setDrag(null)
       if (latest !== layout) lock(settle(latest), sizing ? id : undefined)
     }
-    addEventListener('pointermove', move)
-    addEventListener('pointerup', up)
-    addEventListener('pointercancel', up)
+    e.currentTarget.addEventListener('pointermove', move)
+    e.currentTarget.addEventListener('pointerup', up)
+    e.currentTarget.addEventListener('pointercancel', up)
   }
   const drop = async (g: Group) => {
     await remove('task_groups', g.id)
