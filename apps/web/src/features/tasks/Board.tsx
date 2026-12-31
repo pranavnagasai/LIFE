@@ -25,7 +25,7 @@ type Group = { id: string; name: string; tasks: Task[] }
 
 const SHADES = ['bg-ink text-inv', 'bg-ink/70 text-inv', 'bg-ink/30 text-ink', 'border border-ink/50 text-ink']
 const Tag = ({ n, label, children, onClick }: { n: number; label?: string; children: React.ReactNode; onClick?: () => void }) => (
-  <button type="button" aria-label={label} onClick={onClick} disabled={!onClick} className={cx('flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold', SHADES[n % SHADES.length])}>{children}</button>
+  <button type="button" aria-label={label} onClick={onClick} aria-disabled={!onClick || undefined} className={cx('flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold', SHADES[n % SHADES.length])}>{children}</button>
 )
 const icon = 'grid size-9 shrink-0 place-items-center rounded-lg border border-ink/25 bg-ink/10 text-ink'
 
