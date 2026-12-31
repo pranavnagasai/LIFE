@@ -117,9 +117,10 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
   function press(e: Press, id: string, sizing: boolean) {
     if (!arranging || (e.pointerType === 'mouse' && e.button !== 0) || (e.target as HTMLElement).closest('input, button:not([data-grip])')) return
     // A finger on a tile's body scrolls the page; only its title bar drags.
-    if (e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('[data-grip]')) return
+    if (e.pointerType !== 'mouse' && !sizing && !(e.target as HTMLElement).closest('[data-grip]')) return
     e.preventDefault()
-    e.currentTarget.setPointerCapture(e.pointerId)
+    const target = e.currentTarget
+    target.setPointerCapture(e.pointerId)
     const col = (board.current!.clientWidth + GAP) / cols, row = UNIT + GAP
     const from = layout.find(b => b.id === id)!, x0 = e.clientX, y0 = e.clientY + window.scrollY
     let latest = layout
@@ -136,16 +137,16 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
     const up = (ev: Event) => {
       if (!(ev instanceof PointerEvent)) return
       if (ev.pointerId !== e.pointerId) return
-      e.currentTarget.releasePointerCapture(e.pointerId)
-      e.currentTarget.removeEventListener('pointermove', move)
-      e.currentTarget.removeEventListener('pointerup', up)
-      e.currentTarget.removeEventListener('pointercancel', up)
+      if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId)
+      target.removeEventListener('pointermove', move)
+      target.removeEventListener('pointerup', up)
+      target.removeEventListener('pointercancel', up)
       setDrag(null)
       if (latest !== layout) lock(settle(latest), sizing ? id : undefined)
     }
-    e.currentTarget.addEventListener('pointermove', move)
-    e.currentTarget.addEventListener('pointerup', up)
-    e.currentTarget.addEventListener('pointercancel', up)
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', up)
+    target.addEventListener('pointercancel', up)
   }
   const drop = async (g: Group) => {
     await remove('task_groups', g.id)
@@ -181,7 +182,7 @@ export function Board({ tasks, groups, arranging, onAdd, ...a }: RowActions & { 
               className={cx('absolute flex flex-col overflow-hidden rounded-2xl border bg-card px-2 pt-1.5 pb-1', arranging ? 'border-dashed border-ink/60 select-none' : 'border-line',
                 drag?.id === g.id ? 'z-10 bg-soft' : 'transition-all duration-200')}
               style={{ left: `calc(${b.x} * (100% + ${GAP}px) / ${cols})`, width: `calc(${b.w} * (100% + ${GAP}px) / ${cols} - ${GAP}px)`, top: b.y * (UNIT + GAP), height: b.h * (UNIT + GAP) - GAP }}>
-              <div data-grip={arranging || undefined} className={cx('flex h-11 shrink-0 items-center gap-1.5', arranging && 'cursor-grab touch-none')}>
+              <div data-grip={arranging || undefined} onPointerDown={e => press(e, g.id, false)} className={cx('flex h-11 shrink-0 items-center gap-1.5', arranging && 'cursor-grab touch-none')}>
                 {naming === g.id ? (
                   <input autoFocus aria-label="Group name" defaultValue={g.name} maxLength={40} className="min-h-9 min-w-0 flex-1 rounded-lg border border-ink/50 bg-transparent px-2 text-sm outline-none"
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = g.name; e.currentTarget.blur() } }}
