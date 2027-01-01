@@ -11,6 +11,7 @@ type Mode = 'in' | 'up'
 function SignInForm({ mode }: { mode: Mode }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -32,7 +33,16 @@ function SignInForm({ mode }: { mode: Mode }) {
         <input className={inputClass} type="email" autoFocus autoComplete="email" required maxLength={200} value={email} onChange={e => setEmail(e.target.value)} />
       </Field>
       <Field label={up ? 'Password (8 characters or more)' : 'Password'}>
-        <input className={inputClass} type="password" autoComplete={up ? 'new-password' : 'current-password'} required minLength={up ? 8 : undefined} maxLength={200} value={password} onChange={e => setPassword(e.target.value)} />
+        <div className="relative">
+          <input className={cx(inputClass, 'pr-12')} type={showPassword ? 'text' : 'password'} autoComplete={up ? 'new-password' : 'current-password'} required minLength={up ? 8 : undefined} maxLength={200} value={password} onChange={e => setPassword(e.target.value)} />
+          <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-dim hover:text-ink">
+            <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" />
+              <circle cx="12" cy="12" r="2.5" />
+              {showPassword && <path d="m4 4 16 16" />}
+            </svg>
+          </button>
+        </div>
       </Field>
       {up && (
         <Field label="Invite code (from whoever runs this server)">
